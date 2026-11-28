@@ -97,4 +97,50 @@ public sealed class TimecodeSettingsTests : IDisposable
         Assert.Equal(5, saved.MmcDeviceId);
         Assert.Equal(ProgramChangeTarget.Song, saved.ProgramChange);
     }
+
+    [Fact]
+    public async Task The_controller_lights_stop_when_stopped_and_nothing_pending_when_idle()
+    {
+        var (vm, _) = await OpenAsync();
+        await using var _ = vm;
+        ControlBinding On(ControlAction action) => new(action, ControlInput.Learned(new MidiMessage(ControlKind.Note, 1, 36, 100)));
+
+        Assert.Equal(127, vm.Controls.FeedbackValue(On(ControlAction.Stop)));
+        Assert.Equal(0, vm.Controls.FeedbackValue(On(ControlAction.Pause)));
+        Assert.Equal(0, vm.Controls.FeedbackValue(On(ControlAction.Play)));
+        Assert.Equal(0, vm.Controls.FeedbackValue(On(ControlAction.Go)));
+        Assert.Equal(0, vm.Controls.FeedbackValue(On(ControlAction.Vamp)));
+        Assert.Null(vm.Controls.FeedbackValue(On(ControlAction.Panic)));
+    }
+
+    [Fact]
+    public async Task The_log_says_when_timecode_starts_and_stops()
+    {
+        var (vm, _) = await OpenAsync();
+        await using var _ = vm;
+        vm.Controls.Extras.LtcChannel = TimecodeSettingsViewModel.LtcChannels[8];
+        var lines = new List<string>();
+        void OnLog(Core.Logging.LogEntry e)
+        {
+            if (e.Text.StartsWith("Timecode", StringComparison.Ordinal))
+                lock (lines)
+                    lines.Add(e.Text);
+        }
+
+        AppLog.Added += OnLog;
+        try
+        {
+            vm.ApplyTimecode(null);
+            vm.ApplyTimecode(108000);
+            vm.ApplyTimecode(108001); // counting on says nothing
+            vm.ApplyTimecode(null);
+        }
+        finally
+        {
+            AppLog.Added -= OnLog;
+        }
+
+        Assert.Equal(["Timecode: starts at 01:00:00:00 (30 fps)", "Timecode: stopped"], lines);
+        Assert.Equal(string.Empty, vm.TimecodeText);
+    }
 }

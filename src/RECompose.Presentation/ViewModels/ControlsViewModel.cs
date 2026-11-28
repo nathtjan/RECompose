@@ -483,7 +483,7 @@ public sealed class ControlsViewModel : ObservableObject
             _main.SendControlFeedback(messages);
     }
 
-    private int? FeedbackValue(ControlBinding b)
+    internal int? FeedbackValue(ControlBinding b)
     {
         static int Lit(bool on) => on ? 127 : 0;
         return b.Action switch
@@ -494,6 +494,13 @@ public sealed class ControlsViewModel : ObservableObject
             ControlAction.PadPlayStop => Lit(_main.Pads.IsPlaying),
             ControlAction.SelectProfile => Lit(b.Target == _active),
             ControlAction.Fader => _main.FaderValue(b.Target),
+            // The transport and the live arrangement light their buttons: playing, paused, stopped, holding, an action pending.
+            ControlAction.PlayPause or ControlAction.Play => Lit(_main.IsPlaying && !_main.IsHolding),
+            ControlAction.Pause or ControlAction.Resume => Lit(_main.State == Engine.TransportState.Paused),
+            ControlAction.Stop => Lit(_main.State == Engine.TransportState.Stopped),
+            ControlAction.Go => Lit(_main.IsHolding),
+            ControlAction.Next or ControlAction.Vamp or ControlAction.RepeatOnce or ControlAction.RepeatTimes or ControlAction.MoveOn
+                or ControlAction.End or ControlAction.SkipNext => Lit(_main.IsPending),
             _ => null,
         };
     }

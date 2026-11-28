@@ -75,9 +75,21 @@ public sealed partial class MainViewModel
 
     public bool HasTimecodeReadout => TimecodeNow is { IsOn: true, ShowInPerform: true };
 
-    private void ApplyTimecode(long? counter)
+    private long? _lastTimecode;
+
+    internal void ApplyTimecode(long? counter)
     {
         TimecodeText = counter is { } c && HasTimecodeReadout ? Smpte.Format(c, _timecodeRate) : string.Empty;
+
+        // The LOG tab: when timecode starts, when it stops, and when it jumps (a repeat, a skip, a locate).
+        var fps = Smpte.Nominal(_timecodeRate);
+        if (counter is { } now && _lastTimecode is null)
+            AppLog.Entry("Transport", $"Timecode: starts at {Smpte.Format(now, _timecodeRate)} ({Smpte.DisplayName(_timecodeRate)} fps)");
+        else if (counter is null && _lastTimecode is not null)
+            AppLog.Entry("Transport", "Timecode: stopped");
+        else if (counter is { } at && _lastTimecode is { } before && State == TransportState.Playing && (at < before - fps / 4 || at > before + 2 * fps))
+            AppLog.Entry("Transport", $"Timecode: jumps to {Smpte.Format(at, _timecodeRate)}");
+        _lastTimecode = counter;
     }
 
     /// <summary>
