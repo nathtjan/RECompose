@@ -315,8 +315,10 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     // The tabs under the timeline, in order (UI-30): ENTRY comes first.
     public const int EntryTab = 0;
     public const int SectionsTab = 1;
-    public const int MixerTab = 2;
-    public const int SongTab = 3;
+    public const int CuesTab = 2;
+    public const int MixerTab = 4; // after LOG (LogTab, 3)
+    public const int SongTab = 5;
+    public const int TimecodeTab = 6;
 
     private string _nowPass = string.Empty, _nowNote = string.Empty, _nextNote = string.Empty;
 

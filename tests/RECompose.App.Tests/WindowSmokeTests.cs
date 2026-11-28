@@ -5,6 +5,7 @@ using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Logging;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using RECompose.App.Controls;
 using RECompose.App.Dialogs;
 using RECompose.Core.Persistence;
@@ -213,6 +214,10 @@ public sealed class WindowSmokeTests : IDisposable
             Assert.Equal("SECTION 1", vm.NextLabel);
             Assert.NotNull(window.CaptureRenderedFrame());
 
+            var tabs = window.GetVisualDescendants().OfType<TabControl>().First(t => t.Items.OfType<TabItem>().Any(i => Equals(i.Header, "MIXER")));
+            string Header(int index) => (string)((TabItem)tabs.Items[index]!).Header!;
+            Assert.Equal(["ENTRY", "SECTIONS", "CUES", "LOG", "MIXER", "SONG", "TIMECODE"],
+                new[] { MainViewModel.EntryTab, MainViewModel.SectionsTab, MainViewModel.CuesTab, MainViewModel.LogTab, MainViewModel.MixerTab, MainViewModel.SongTab, MainViewModel.TimecodeTab }.Select(Header));
             vm.SelectedTab = MainViewModel.MixerTab;
             Dispatcher.UIThread.RunJobs();
             Assert.NotNull(window.CaptureRenderedFrame());
@@ -268,6 +273,20 @@ public sealed class WindowSmokeTests : IDisposable
                 model.SelectedIndex = (int)tab;
                 Dispatcher.UIThread.RunJobs();
                 Assert.NotNull(settings.CaptureRenderedFrame());
+                if (tab == SettingsTab.Controls)
+                {
+                    // The bindings scroll with the pause and stop settings above them, not in what room those leave.
+                    static ScrollViewer? Scroller(Control c) => c.GetVisualAncestors().OfType<ScrollViewer>().FirstOrDefault();
+                    Assert.Same(Scroller(settings.FindControl<Control>("StopTargetSelect")!), Scroller(settings.FindControl<Control>("ControlRows")!));
+                }
+
+                if (tab == SettingsTab.Timecode)
+                {
+                    // Each field sits in its own row, below the one before it.
+                    double Top(string name) => settings.FindControl<Control>(name)!.TranslatePoint(default, settings)!.Value.Y;
+                    Assert.True(Top("ServiceStartBox") > Top("ServiceTimingSelect") && Top("SongSpacingBox") > Top("ServiceStartBox")
+                        && Top("WhilePausedSelect") > Top("SongSpacingBox"), "the service start and spacing rows are in place");
+                }
             }
 
             settings.Close();

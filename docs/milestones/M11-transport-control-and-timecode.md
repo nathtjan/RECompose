@@ -131,7 +131,7 @@ What was built differs from the plan here, and these are not done:
 - **The ProPresenter behaviours are untested against ProPresenter:** whether it fires a cue again after timecode goes back over it (decision 12) and whether it accepts timecode at a changed speed (decision 11). LTC is verified by decoding the rendered audio; MTC and clock by their message sequences; none of it by a real reader, a real MIDI port or a real device.
 - **LTC is a square wave.** Real LTC has slower edges; a reader that is fussy about ringing may want a filter. The level is a setting.
 - **MIDI clock takes the song grid's beat as a quarter note**, so a song counted in eighths (6/8) runs the clock at twice the tempo a DAW expects.
-- **Song changes from a controller in Service lock** show a toast ("needs a held press"). The press-and-hold for MIDI is not built; the binding's "Short press in Service lock" option lets one control through.
+- **Song changes from a controller in Service lock** show a toast ("needs a held press"). The press-and-hold for MIDI is not built; the binding's "Short press in lock" option lets one control through.
 - **Tap tempo and tempo nudge** stay out (they change the plan tempo and need their own rules).
 - **Per-binding press (tap or long)** is the existing long-press binding (LIVE-54); no new control was added to the row.
 - **An MMC locate** goes to the first place at or after the playhead where the timecode map reaches that time, and does nothing when timecode is off for that song's map or the label does not exist at its rate.

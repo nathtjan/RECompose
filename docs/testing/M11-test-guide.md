@@ -18,7 +18,7 @@ The CI zip for your system, or the latest release if one has this milestone. Ope
 | 4 | Learn **Repeat several times** on a pad and set its count to 3. Press it in a chorus. | The NEXT card shows the repeat pending; the chorus then plays four times. |
 | 5 | Learn **Skip next section**. Press it in Verse 1 of a song that has Verse 1, Chorus, Verse 2. | Verse 2 follows Verse 1 at the end of the section; the chorus is skipped. |
 | 6 | Learn **End** and set **Takes effect** to *Next bar*. | The ending comes at the next bar line, not at the end of the section. |
-| 7 | Learn **Next song** and **Previous song**. | The song changes. In Service lock a short press shows a toast and does nothing, unless you ticked *Short press in Service lock* for that binding. |
+| 7 | Learn **Next song** and **Previous song**. | The song changes. In Service lock a short press shows a toast and does nothing, unless you ticked *Short press in lock* for that binding. |
 | 8 | Set a controller output in Settings › MIDI. Play, pause and stop. | The Play, Pause, Stop and GO pads light to match; the pad bound to Vamp, Repeat, Move on or End lights while a change is pending. |
 | 9 | Settings › MIDI › **Program change picks** *A song in the service*. Send program 2 from the controller. | The third song of the service loads (the first is program 0). With *An arrangement variant*, program 0 is as written and 1 the first variant. |
 

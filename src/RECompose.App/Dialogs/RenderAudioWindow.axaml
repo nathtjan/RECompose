@@ -35,13 +35,6 @@
           </ItemsControl.ItemTemplate>
         </ItemsControl>
 
-        <TextBlock Classes="label" Text="FOLLOW THE MIXER" />
-        <CheckBox Content="Muted tracks stay silent" IsChecked="{Binding RespectMute}" />
-        <CheckBox Content="Solo silences the other tracks" IsChecked="{Binding RespectSolo}" />
-        <CheckBox Content="Track volumes" IsChecked="{Binding RespectTrackVolume}" />
-        <CheckBox Content="Master volume" IsChecked="{Binding RespectMasterVolume}" />
-        <CheckBox Content="The arrangement's own mutes" IsChecked="{Binding RespectArrangementMutes}" />
-
         <TextBlock Classes="label" Text="FORMAT" />
         <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="8">
           <TextBlock Classes="meta" Text="Type" VerticalAlignment="Center" />
@@ -56,6 +49,13 @@
         </Grid>
         <TextBlock Classes="meta" TextWrapping="Wrap" IsVisible="{Binding IsLossy}"
                    Text="MP3 and AAC hold one or two channels: a wider output is left out. For a master or an archive, WAV or FLAC keep every detail." />
+
+        <TextBlock Classes="label" Text="FOLLOW THE MIXER" />
+        <CheckBox Content="Muted tracks stay silent" IsChecked="{Binding RespectMute}" />
+        <CheckBox Content="Solo silences the other tracks" IsChecked="{Binding RespectSolo}" />
+        <CheckBox Content="Track volumes" IsChecked="{Binding RespectTrackVolume}" />
+        <CheckBox Content="Master volume" IsChecked="{Binding RespectMasterVolume}" />
+        <CheckBox Content="The arrangement's own mutes" IsChecked="{Binding RespectArrangementMutes}" />
       </StackPanel>
     </ScrollViewer>
   </DockPanel>
