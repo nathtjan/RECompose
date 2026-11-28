@@ -26,7 +26,7 @@
 
 **Settings › MIDI:** accept MMC (Off · On, device ID or all); program change selects (Nothing · Song in service · Arrangement variant); controller feedback states per binding (playing, pending, holding); MIDI clock out (Off · port); Song Position Pointer with clock (On).
 
-**Settings › Timecode (new tab):** LTC out (Off · output channel) and level (−30…0 dBFS, −12); MTC out (Off · port); frame rate (24 · 25 · 29.97 DF · 29.97 ND · 30; 30); timecode follows (As heard · As written; As heard); service timing (Each song from its own start · Continuous); service start (01:00:00:00); song spacing (one hour · custom); pre-roll (0–10 s, 2 s); while paused or holding (Stops · Last frame repeats · Keeps running; Stops); on a jump (Jumps · Keeps running); show in Perform (On).
+**Settings › Timecode (new tab):** LTC out (Off · output channel) and level (−30…0 dBFS, −12); MTC out (Off · port); frame rate (24 · 25 · 29.97 DF · 29.97 ND · 30; 30); timecode follows (As written · As heard; As written); service timing (Each song from its own start · Continuous); service start (01:00:00:00); song spacing (one hour · custom); pre-roll (0–10 s, 2 s); while paused or holding (Stops · Last frame repeats · Keeps running; Stops); on a jump (Jumps · Keeps running); show in Perform (On).
 
 **Per song and per service entry:** timecode offset (a timecode, or Use service timing), timecode follows, frame rate, pad on pause and stop (each Global by default).
 
@@ -40,7 +40,7 @@ On the product owner's PC with the milestone 4 service, a MIDI controller and a 
 4. Bind Repeat ×N (3) with *Next bar*, Skip next section and Jump to ending. Each acts at its own timing, shows on the NEXT card with `PEDAL`, and lights the controller pad while pending.
 5. In Service lock, Stop on the controller does nothing until held for 0.6 s; Next does its job at once.
 6. Turn on LTC on output 8 and MTC at 25 fps, service start 01:00:00:00, each song from its own start. Song 1 reads 01:00:00:00 after the 2 s pre-roll; song 2 reads 02:00:00:00. A song with offset 03:10:00:00 starts there. The Perform status row shows the running timecode.
-7. In *as heard*, vamp a chorus three times: timecode keeps counting and the reader's lighting cue after the chorus lands late with the music. Switch the song to *as written*: the vamp repeats the chorus's timecode and the cue lands on the music again.
+7. In *as written* (the default), vamp a chorus three times: each pass repeats the chorus's timecode and the reader's lighting cue after the chorus lands on the music. Skip a section: timecode jumps over it. Switch the song to *as heard*: timecode keeps counting through the vamp and the cue after it lands late.
 8. Pause: LTC stops (or repeats its last frame, or keeps running, per the setting). Jump to a later section: the reader follows within one frame.
 9. MIDI clock to a DAW follows a tempo change from KEY/TEMPO; MMC Play and Stop from the DAW drive RECompose when MMC is on and are ignored when it is off.
 10. Unplug the audio device mid-song: the silent clock keeps MTC running; the fallback device carries on LTC at the right frame.
@@ -108,7 +108,7 @@ Suggested order: WP1–3 (pure), WP4 and WP5 (usable on the next release without
 | Risk | Mitigation |
 |---|---|
 | Lighting desks and readers differ in how they treat stopped, frozen or jumping timecode | The pause and jump behaviour are settings; the product owner tests against their desk before WP7 is called done |
-| *As written* timecode surprises users when a vamp repeats a cue | The setting explains it in one line; *as heard* is the default |
+| *As written* (the default) fires the cues inside a vamped or repeated section again on every pass, and a jump makes the timecode jump | The setting explains it in one line; *as heard* is one switch away, per song; the desk test before WP7 covers repeated cues |
 | LTC bleeding into the FOH mix | Off by default; the output channel is chosen explicitly and is never the main pair by default; the level defaults to −12 dBFS |
 | MTC jitter from the MIDI thread | Quarter-frames are scheduled by frame from the audio thread; the CI test measures spacing; macOS and Windows timing checked by hand |
 | Drop-frame mistakes | One implementation in Core with tests at every 10-minute boundary; the engine never counts frames itself |
