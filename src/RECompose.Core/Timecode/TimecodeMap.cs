@@ -64,14 +64,24 @@ public static class TimecodeMap
         var pieces = new List<TimecodePiece>();
         for (var i = 0; i < items.Count; i++)
         {
-            var start = Math.Max(0, starts[i]!.Value);
+            var start = starts[i]!.Value;
+            var planStart = items[i].PlanStart;
+            if (start < 0)
+            {
+                // A count-in before 00:00:00:00: no timecode until the counter reaches 0, so bar 1 does not jump back.
+                planStart -= start / perPlanSec;
+                start = 0;
+                if (planStart >= items[i].PlanEnd)
+                    continue;
+            }
+
             if (!relocateOnJump && pieces.Count > 0)
-                start = pieces[^1].FrameAt(items[i].PlanStart); // keep counting from where it was
-            var continuous = pieces.Count > 0 && Math.Abs(pieces[^1].FrameAt(items[i].PlanStart) - start) < JoinFrames;
+                start = pieces[^1].FrameAt(planStart); // keep counting from where it was
+            var continuous = pieces.Count > 0 && Math.Abs(pieces[^1].FrameAt(planStart) - start) < JoinFrames;
             if (continuous && Math.Abs(pieces[^1].FramesPerPlanSec - perPlanSec) < 1e-9)
                 pieces[^1] = pieces[^1] with { PlanEnd = items[i].PlanEnd };
             else
-                pieces.Add(new TimecodePiece(items[i].PlanStart, items[i].PlanEnd, start, perPlanSec, Locate: pieces.Count > 0 && !continuous));
+                pieces.Add(new TimecodePiece(planStart, items[i].PlanEnd, start, perPlanSec, Locate: pieces.Count > 0 && !continuous));
         }
 
         return pieces;

@@ -153,7 +153,14 @@ public sealed partial class MainViewModel
         if (_engine is not { } engine)
             return;
         _ = OpenTimecodeAsync(engine);
-        PlanSend = SendPlanAsync(IsPlaying ? null : _planPosition);
+        if (IsPlaying && _sent is { } sent)
+        {
+            // Playing: the plan in play again (live changes kept), taking effect when the current item ends (ARR-90).
+            var index = sent.Plan.ItemIndexAt(_planPosition);
+            PlanSend = SendPlanAsync(null, sent.Plan, sent.SwapAt ?? (index >= 0 ? sent.Plan.Items[index].PlanEnd : null));
+        }
+        else
+            PlanSend = SendPlanAsync(_planPosition);
     }
 
     // ---- A song's and an entry's own choices (the TIMECODE tab) ----------------------------------------------
@@ -242,7 +249,9 @@ public sealed partial class MainViewModel
                 break;
             case ProgramChangeTarget.Variant when _song is { } song:
                 var variant = program == 0 ? null : song.Model.Arrangements.ElementAtOrDefault(program - 1);
-                if (program == 0 || variant is not null)
+                if (IsServiceLock && IsPlaying)
+                    ShowToast("Changing the arrangement needs a held press in Service lock.");
+                else if (program == 0 || variant is not null)
                 {
                     if (song.Entry is { } entry)
                         SetEntryArrangement(entry.Id, variant is null ? ArrangementChoice.AsWritten : ArrangementChoice.OfVariant(variant.Id), variant?.Name);

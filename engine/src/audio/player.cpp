@@ -177,6 +177,7 @@ void Player::handle (const Command& command) noexcept
                 return;
             if (transport_ == TransportState::playing && ! waiting_)
             {
+                seekPending_ = false; // a seek before the stop is undone by it; one after it lands when the fade ends
                 startFade (0.0f, stopFadeMs, AfterFade::stopAndRewind);
                 return;
             }
@@ -234,6 +235,7 @@ void Player::handle (const Command& command) noexcept
             }
             if (transport_ == TransportState::playing && ! waiting_)
             {
+                seekPending_ = false;
                 startFade (0.0f, panicFadeMs, AfterFade::stopAndRewind);
                 return;
             }
@@ -464,8 +466,9 @@ void Player::finishFade() noexcept
             break;
         case AfterFade::stopAndRewind:
             transport_ = TransportState::stopped;
-            seekPending_ = false;
             rewindToStart();
+            if (seekPending_)
+                reposition(); // Stop that returns to the section or stays where it is (M11)
             break;
         case AfterFade::applySeek:
             reposition();
@@ -573,6 +576,15 @@ void Player::process (float* const* outputs, int numOutputs, int numSamples, boo
         {
             if (const auto* hold = nextHold(); hold != nullptr && position_frames_ >= hold->frame)
                 enterHold (*hold);
+        }
+
+        if (holding_ && (after_ == AfterFade::pause || after_ == AfterFade::stopAndRewind))
+        {
+            // The stems are already silent in a hold, and the fade only moves when they play: pause or stop at once.
+            fade_ = 0.0f;
+            fadeRemaining_ = 0;
+            finishFade();
+            continue;
         }
 
         if (holding_)

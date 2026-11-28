@@ -348,6 +348,85 @@ public sealed class LiveControlTests : IDisposable
     }
 
     [Fact]
+    public async Task Changing_timecode_while_playing_keeps_a_pending_jump()
+    {
+        var (vm, _) = await StartAsync();
+        try
+        {
+            await vm.EngineForTests!.PlayAsync(TestContext.Current.CancellationToken);
+            await RenderAsync(vm, 2);
+            await Eventually(() => vm.State == RECompose.Engine.TransportState.Playing);
+            var verse2 = vm.Song!.Plan.Items.Last(i => i.Kind == PlanItemKind.Section);
+            await vm.LiveAsync(LiveActionKind.JumpToItem, verse2.Id, source: ActionSource.Keys);
+
+            vm.UpdateSettings(s => s with { Timecode = new Core.Timecode.TimecodeSettings { LtcChannel = 2 } });
+            vm.ReopenTimecode();
+            await vm.PlanSend;
+
+            await RenderAsync(vm, 5.9 + 0.2);
+            Assert.Equal(0.6, await RenderAsync(vm, 2.4), 2); // Verse 2, not the Chorus the written plan has
+            await Eventually(() => vm.NowLabel == "VERSE 2");
+        }
+        finally
+        {
+            await FinishAsync(vm);
+        }
+    }
+
+    [Fact]
+    public async Task Stop_that_stays_where_it_is_still_stops_and_a_pause_in_a_hold_resumes_without_go()
+    {
+        var (vm, _) = await StartAsync("V1 HOLD C");
+        try
+        {
+            vm.UpdateSettings(s => s with { Transport = new TransportSettings { StopReturnsTo = StopReturnsTo.StayWhereItIs } });
+            await vm.EngineForTests!.PlayAsync(TestContext.Current.CancellationToken);
+            await RenderAsync(vm, 13);
+            await Eventually(() => vm.IsHolding);
+
+            await vm.TransportAsync(TransportCommand.Pause);
+            await RenderAsync(vm, 0.1);
+            await Eventually(() => vm.State == RECompose.Engine.TransportState.Paused);
+            await vm.TransportAsync(TransportCommand.Resume);
+            await RenderAsync(vm, 0.5);
+            await Eventually(() => vm.State == RECompose.Engine.TransportState.Playing);
+            Assert.True(vm.IsHolding, "Resume continues the hold; only GO releases it");
+
+            var here = vm.PlanPositionSec;
+            await vm.TransportAsync(TransportCommand.Stop);
+            await RenderAsync(vm, 0.2);
+            await Eventually(() => vm.State == RECompose.Engine.TransportState.Stopped);
+            await Eventually(() => Math.Abs(vm.PlanPositionSec - here) < 1);
+        }
+        finally
+        {
+            await FinishAsync(vm);
+        }
+    }
+
+    [Fact]
+    public async Task A_program_change_does_not_change_the_arrangement_while_playing_in_service_lock()
+    {
+        var (vm, _) = await StartAsync("V1 C1 V2");
+        try
+        {
+            vm.UpdateSettings(s => s with { MidiControl = new Core.Timecode.MidiControlSettings { ProgramChange = Core.Timecode.ProgramChangeTarget.Variant } });
+            await vm.EngineForTests!.PlayAsync(TestContext.Current.CancellationToken);
+            await RenderAsync(vm, 1);
+            await Eventually(() => vm.State == RECompose.Engine.TransportState.Playing);
+            vm.IsServiceLock = true;
+
+            vm.Controls.Midi(new MidiMessage(ControlKind.ProgramChange, 1, 0, 0));
+            Assert.Equal("arr", vm.Song!.ActiveVariantId);
+            Assert.NotNull(vm.Toast);
+        }
+        finally
+        {
+            await FinishAsync(vm);
+        }
+    }
+
+    [Fact]
     public async Task AT21_a_jump_queues_shows_pending_and_lands_at_the_end_of_the_section_without_stopping()
     {
         var (vm, _) = await StartAsync();

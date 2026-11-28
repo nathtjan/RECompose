@@ -135,3 +135,6 @@ What was built differs from the plan here, and these are not done:
 - **Tap tempo and tempo nudge** stay out (they change the plan tempo and need their own rules).
 - **Per-binding press (tap or long)** is the existing long-press binding (LIVE-54); no new control was added to the row.
 - **An MMC locate** goes to the first place at or after the playhead where the timecode map reaches that time, and does nothing when timecode is off for that song's map or the label does not exist at its rate.
+- **One MIDI port, one use.** MTC, MIDI clock, plan MIDI (protocol 13) and controller feedback each open their own port. On Windows a port open for one of them cannot be opened again, so sending two of them to the same port fails there (the log says "can't open"); macOS and Linux allow it.
+- **Continuous service timecode** builds every entry's plan again each time a plan is sent, to find where the song starts; fine for a service of a few songs, not measured for long ones.
+- **The Perform readout** labels the counter at the loaded song's rate; after a crossfade to a song with another rate it shows the old one until the next plan.

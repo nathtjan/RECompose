@@ -39,6 +39,23 @@ public class TimecodeMapTests
     }
 
     [Fact]
+    public void A_count_in_before_zero_has_no_timecode_and_bar_one_does_not_jump_back()
+    {
+        var infos = ArrangementTests.InfosB();
+        var parsed = QuickOrder.Parse("V1 C1", infos);
+        var arrangement = new Arrangement { Id = "x", Name = "x", Entries = [.. parsed.Entries] };
+        var plan = PlanBuilder.Build(B, infos, DurationB, arrangement, null, new PlanOptions { CountIn = RECompose.Core.Services.CountInMode.Generated, CountInBars = 2 });
+        var countIn = plan.Items.First(i => i.Length > 0);
+        Assert.Equal(PlanItemKind.CountIn, countIn.Kind);
+
+        var map = TimecodeMap.Build(plan, TimecodeRate.Fps30, TimecodeFollows.AsWritten, TimecodeTempoMode.FollowTempo, 0);
+        var first = Section(plan, 0);
+        Assert.DoesNotContain(map, p => p.Locate);
+        Assert.Equal(first.SrcStart * Fps, TimecodeMap.FrameAt(map, first.PlanStart)!.Value, 6);
+        Assert.True(map[0].PlanStart >= countIn.PlanStart && map[0].StartFrame >= 0);
+    }
+
+    [Fact]
     public void As_written_a_repeated_chorus_repeats_its_timecode_and_is_a_locate()
     {
         var plan = Plan("V1 C1 C1 V2");

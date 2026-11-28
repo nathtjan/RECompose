@@ -138,6 +138,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         {
             if (Set(ref _song, value))
             {
+                _padResumeKey = null; // a pause's pad belongs to the song it paused
                 OnPropertyChanged(nameof(HasSong));
                 foreach (var command in new[] { PlayPauseCommand, StopCommand, ToStartCommand, ApplySongEditsCommand, ReanalyseClickCommand, DetectDownbeatCommand, RetranscribeCommand, MarkCommand, RestoreSongVersionCommand, RenderAudioCommand })
                     command.Refresh();
@@ -898,8 +899,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         }
 
         var phase = CurrentPhase;
-        if (_holding)
-            await _engine.GoAsync(); // in a hold the play key is GO (PB-52)
+        if (_holding && IsPlaying)
+            await _engine.GoAsync(); // in a hold the play key is GO (PB-52); paused in a hold, it resumes
         else if (IsPlaying)
         {
             await ApplyPadAsync(TransportCommand.Pause, phase);
@@ -946,19 +947,16 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             _awaitingNext = false;
             var phase = CurrentPhase;
             var returnTo = TransportNow.StopReturnsTo;
-            var sectionStart = _song.Plan.Items.Count > 0 ? _song.Plan.Items[_song.Plan.ItemIndexAt(_planPosition)].PlanStart : 0;
+            var inPlay = _sent?.Plan ?? _song.Plan; // live changes included
+            var sectionStart = inPlay.ItemIndexAt(_planPosition) is var i and >= 0 ? inPlay.Items[i].PlanStart : 0;
+            var here = _planPosition;
             if (TransportRules.Applies(TransportCommand.Stop, phase))
                 await ApplyPadAsync(TransportCommand.Stop, phase);
-            if (returnTo == StopReturnsTo.StayWhereItIs && phase != TransportPhase.Stopped)
-            {
-                if (phase == TransportPhase.Playing)
-                    await _engine.PauseAsync(); // Stop that keeps its place is a pause: Play goes on from here
-                return;
-            }
 
+            // A real stop (timecode, clock and desks see stopped), then back to where it said.
             await _engine.StopAsync();
-            if (returnTo == StopReturnsTo.StartOfSection && phase != TransportPhase.Stopped)
-                await SeekPlanAsync(sectionStart);
+            if (phase != TransportPhase.Stopped && returnTo != StopReturnsTo.StartOfSong)
+                await SeekPlanAsync(returnTo == StopReturnsTo.StartOfSection ? sectionStart : here);
         }
     }
 
