@@ -213,6 +213,15 @@ public sealed record AppSettings
     /// <summary>Settings › Playback "Replace guide calls" (AUTO-30).</summary>
     public bool ReplaceGuideCalls { get; init; } = true;
 
+    /// <summary>Settings › Audio › Pause and Stop; null in files written before milestone 11 (the defaults).</summary>
+    public RECompose.Core.Controls.TransportSettings? Transport { get; init; }
+
+    /// <summary>Settings › Timecode; null = off.</summary>
+    public RECompose.Core.Timecode.TimecodeSettings? Timecode { get; init; }
+
+    /// <summary>Settings › MIDI: MMC in, program change, MIDI clock out; null = all off.</summary>
+    public RECompose.Core.Timecode.MidiControlSettings? MidiControl { get; init; }
+
     /// <summary>Settings › Assistant (AS-1); null in files written before milestone 9. The API key is in the OS credential store.</summary>
     public AssistantSettings? Assistant { get; init; }
 }

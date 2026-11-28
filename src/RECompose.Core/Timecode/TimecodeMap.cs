@@ -38,7 +38,7 @@ public static class TimecodeMap
     private const double JoinFrames = 0.5;
 
     /// <summary>The pieces for a plan. <c>songStartFrame</c> is the counter at source time 0 (as written) or plan time 0 (as heard): the song's offset.</summary>
-    public static IReadOnlyList<TimecodePiece> Build(SongPlan plan, TimecodeRate rate, TimecodeFollows follows, TimecodeTempoMode tempoMode, long songStartFrame)
+    public static IReadOnlyList<TimecodePiece> Build(SongPlan plan, TimecodeRate rate, TimecodeFollows follows, TimecodeTempoMode tempoMode, long songStartFrame, bool relocateOnJump = true)
     {
         var fps = Smpte.Fps(rate);
         var heard = follows == TimecodeFollows.AsHeard;
@@ -65,6 +65,8 @@ public static class TimecodeMap
         for (var i = 0; i < items.Count; i++)
         {
             var start = Math.Max(0, starts[i]!.Value);
+            if (!relocateOnJump && pieces.Count > 0)
+                start = pieces[^1].FrameAt(items[i].PlanStart); // keep counting from where it was
             var continuous = pieces.Count > 0 && Math.Abs(pieces[^1].FrameAt(items[i].PlanStart) - start) < JoinFrames;
             if (continuous && Math.Abs(pieces[^1].FramesPerPlanSec - perPlanSec) < 1e-9)
                 pieces[^1] = pieces[^1] with { PlanEnd = items[i].PlanEnd };

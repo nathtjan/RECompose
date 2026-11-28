@@ -56,6 +56,10 @@ public sealed record Song
     public string? Ccli { get; init; }
     public required SongSource Source { get; init; }
 
+    /// <summary>The song's own pad rule and timecode choices (M11); null follows the settings.</summary>
+    public Controls.TransportOverrides? Transport { get; init; }
+    public Timecode.TimecodeOverrides? Timecode { get; init; }
+
     /// <summary>Key of the stems, spelled as in DM-11 ("Bb", "F#m"), or null if unknown.</summary>
     public string? OriginalKey { get; init; }
 

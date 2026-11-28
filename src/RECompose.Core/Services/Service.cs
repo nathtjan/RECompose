@@ -144,6 +144,10 @@ public sealed record ServiceEntry
     /// <summary>Shown in the setlist rail and the Perform view (DM-41).</summary>
     public string Notes { get; init; } = string.Empty;
 
+    /// <summary>This entry's own pad rule and timecode choices; null follows the song and the settings (M11).</summary>
+    public Controls.TransportOverrides? Transport { get; init; }
+    public Timecode.TimecodeOverrides? Timecode { get; init; }
+
     public double TempoFactor => TempoPercent / 100.0;
 
     public static string NewId() => Guid.NewGuid().ToString("N")[..12];
