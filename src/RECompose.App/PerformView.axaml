@@ -280,6 +280,10 @@
                 <TextBlock Classes="label" Text="REMAINING" />
                 <TextBlock x:Name="Remaining" Classes="readout" FontSize="{DynamicResource type-readout-xl-size}" Text="{Binding RemainingText}" />
               </StackPanel>
+              <StackPanel Spacing="0" IsVisible="{Binding HasTimecodeReadout}">
+                <TextBlock Classes="label" Text="TIMECODE" />
+                <TextBlock x:Name="TimecodeReadout" Classes="readout" Text="{Binding TimecodeText}" />
+              </StackPanel>
             </StackPanel>
           </Border>
         </Grid>

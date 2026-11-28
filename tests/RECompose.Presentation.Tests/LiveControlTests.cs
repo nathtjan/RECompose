@@ -173,6 +173,39 @@ public sealed class LiveControlTests : IDisposable
     }
 
     [Fact]
+    public async Task Timecode_follows_the_song_as_written_at_the_service_start_and_repeats_with_the_arrangement()
+    {
+        var (vm, _) = await StartAsync("V1 C1 C1 V2");
+        try
+        {
+            vm.UpdateSettings(s => s with { Timecode = new Core.Timecode.TimecodeSettings { LtcChannel = 1, ServiceStart = "01:00:00:00" } });
+            vm.ReopenTimecode();
+            await vm.PlanSend;
+            await vm.EngineForTests!.PlayAsync(TestContext.Current.CancellationToken);
+
+            // Plan seconds are source seconds at 100 %: 3 s in, verse 1 is at 108000 + 3 x 30.
+            var (_, _, early) = await vm.EngineForTests!.RenderOfflineAsync(3 * 48000, 2);
+            Assert.NotNull(early.Timecode);
+            Assert.InRange(early.Timecode!.Value, 108000 + 3 * 30 - 2, 108000 + 3 * 30 + 1);
+
+            // The second pass of the chorus starts where the first did: the timecode goes back to the chorus start.
+            var plan = vm.Song!.Plan;
+            var choruses = plan.Items.Where(i => i.Kind == PlanItemKind.Section && i.Label.StartsWith("Chorus", StringComparison.Ordinal)).ToList();
+            Assert.Equal(2, choruses.Count);
+            var second = choruses[1];
+            await vm.SeekPlanAsync(second.PlanStart + 1);
+            await Eventually(() => vm.PlanPositionSec > second.PlanStart);
+            var (_, _, repeat) = await vm.EngineForTests!.RenderOfflineAsync(48000, 2);
+            Assert.InRange(repeat.Timecode!.Value, 108000 + second.SrcStart * 30 + 30 - 3, 108000 + second.SrcStart * 30 + 60 + 3);
+            Assert.True(repeat.Timecode.Value < 108000 + (second.PlanStart + 2) * 30, "the repeat counts the chorus again, not the time heard");
+        }
+        finally
+        {
+            await vm.DisposeAsync();
+        }
+    }
+
+    [Fact]
     public async Task MIDI_transport_actions_do_nothing_when_the_transport_is_already_there()
     {
         var (vm, _) = await StartAsync();

@@ -465,6 +465,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         engine.MidiSent += OnMidiSent;
         _ = OpenMidiOutAsync(engine);
         _ = OpenControlOutputAsync(engine);
+        _ = OpenTimecodeAsync(engine);
         engine.DeviceChanged += d => _ui.Post(() => ShowDevice(d));
         engine.DeviceError += m => _ui.Post(() => Banner = $"The audio device reported a problem: {m}");
         HookDeviceEvents(engine);
@@ -895,14 +896,19 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             return;
         }
 
+        var phase = CurrentPhase;
         if (_holding)
             await _engine.GoAsync(); // in a hold the play key is GO (PB-52)
         else if (IsPlaying)
+        {
+            await ApplyPadAsync(TransportCommand.Pause, phase);
             await _engine.PauseAsync();
+        }
         else
         {
             await _engine.PlayAsync();
             ResendSectionNote(); // AUTO-21
+            await ApplyPadAsync(phase == TransportPhase.Paused ? TransportCommand.Resume : TransportCommand.Play, phase);
         }
     }
 
@@ -923,6 +929,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
                 await PlayPauseAsync();
                 break;
             case TransportCommand.Pause:
+                await ApplyPadAsync(command, phase);
                 await _engine.PauseAsync(); // not PlayPauseAsync: in a hold that is GO
                 break;
             default:
@@ -936,7 +943,21 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         if (_engine is not null && _song is not null)
         {
             _awaitingNext = false;
+            var phase = CurrentPhase;
+            var returnTo = TransportNow.StopReturnsTo;
+            var sectionStart = _song.Plan.Items.Count > 0 ? _song.Plan.Items[_song.Plan.ItemIndexAt(_planPosition)].PlanStart : 0;
+            if (TransportRules.Applies(TransportCommand.Stop, phase))
+                await ApplyPadAsync(TransportCommand.Stop, phase);
+            if (returnTo == StopReturnsTo.StayWhereItIs && phase != TransportPhase.Stopped)
+            {
+                if (phase == TransportPhase.Playing)
+                    await _engine.PauseAsync(); // Stop that keeps its place is a pause: Play goes on from here
+                return;
+            }
+
             await _engine.StopAsync();
+            if (returnTo == StopReturnsTo.StartOfSection && phase != TransportPhase.Stopped)
+                await SeekPlanAsync(sectionStart);
         }
     }
 
@@ -1038,7 +1059,9 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             _sent = (plan, swapAtSec);
             if (swapAtSec is not null)
                 LogReplacements(previous, events);
-            await engine.SetPlanAsync(segments, positionSec, plan.Grid, plan.TempoFactor, holds: plan.Holds(), swapAtSec: swapAtSec, midi: midi, calls: calls);
+            var (timecode, timecodeRate) = TimecodeFor(plan, song.Model, song.Entry);
+            _timecodeRate = timecodeRate;
+            await engine.SetPlanAsync(segments, positionSec, plan.Grid, plan.TempoFactor, holds: plan.Holds(), swapAtSec: swapAtSec, midi: midi, calls: calls, timecode: timecode, timecodeRate: timecodeRate);
             await SendTransitionAsync(plan); // the transition point is a time of this plan
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineDisconnectedException or OperationCanceledException)
@@ -1049,6 +1072,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     private void ApplySnapshot(EngineSnapshot s)
     {
+        ApplyTimecode(s.Timecode);
         ShowEnginePad(s.PadKey); // pads sound whether or not a song is loaded (SL-40)
         ApplyRoute(s);
         ApplyVoice(s.Voice);

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using RECompose.Core.Controls;
 using RECompose.Core.Arrangements;
 using RECompose.Core.Library;
 using RECompose.Core.Persistence;
@@ -928,5 +929,42 @@ public sealed class PadImportTests : IDisposable
         while (vm.Pads.IsFading && DateTime.UtcNow < deadline)
             await Task.Delay(50, TestContext.Current.CancellationToken);
         Assert.True(vm.Pads.PlayStopCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task A_pause_fades_the_pad_by_the_rule_and_a_resume_brings_back_only_what_it_took()
+    {
+        var folder = Path.Combine(_root, "OB Pads");
+        Directory.CreateDirectory(folder);
+        foreach (var key in new[] { "C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" })
+            File.WriteAllBytes(Path.Combine(folder, $"OB Pad {key}.wav"), [0]);
+
+        var store = new DataStore(Path.Combine(_root, "data"));
+        var missing = Path.Combine(_root, "no-engine", EnginePaths.ExecutableFileName);
+        await using var vm = new MainViewModel(store, new EngineHostOptions(missing, Path.Combine(_root, "e.sock")), new EngineTools(missing), new LockedDispatcher(),
+            new ServiceDialogs(), new SpeechModel(store.Root, allowDownload: false));
+        await vm.InitializeAsync();
+        await vm.ImportFolderAsync(folder);
+        await vm.Pads.PressAsync(0);
+        Assert.Equal(0, vm.Pads.PlayingKey);
+
+        // By default a pause leaves the pad.
+        await vm.ApplyPadAsync(TransportCommand.Pause, TransportPhase.Playing);
+        Assert.Equal(0, vm.Pads.PlayingKey);
+
+        vm.UpdateSettings(s => s with { Transport = new TransportSettings { PadOnPause = PadOnTransport.FadeOut } });
+        await vm.ApplyPadAsync(TransportCommand.Pause, TransportPhase.Playing);
+        Assert.Null(vm.Pads.PlayingKey);
+        Assert.Equal(0, vm.PadResumeKeyForTests);
+
+        await vm.ApplyPadAsync(TransportCommand.Resume, TransportPhase.Paused);
+        Assert.Equal(0, vm.Pads.PlayingKey);
+        Assert.Null(vm.PadResumeKeyForTests);
+
+        // A stop takes the pad and does not give it back to the next Play.
+        await vm.ApplyPadAsync(TransportCommand.Pause, TransportPhase.Playing);
+        await vm.ApplyPadAsync(TransportCommand.Stop, TransportPhase.Paused);
+        await vm.ApplyPadAsync(TransportCommand.Play, TransportPhase.Stopped);
+        Assert.Null(vm.Pads.PlayingKey);
     }
 }

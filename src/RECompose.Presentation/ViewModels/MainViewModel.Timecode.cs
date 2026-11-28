@@ -1,0 +1,146 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+using RECompose.Core.Controls;
+using RECompose.Core.Library;
+using RECompose.Core.Planning;
+using RECompose.Core.Services;
+using RECompose.Core.Settings;
+using RECompose.Core.Timecode;
+using RECompose.Engine;
+using RECompose.Presentation.Services;
+
+namespace RECompose.Presentation.ViewModels;
+
+// Transport rules (pad on pause and stop, where Stop goes) and timecode and MIDI clock out (M11).
+public sealed partial class MainViewModel
+{
+    // ---- Pause, stop and the pad ---------------------------------------------------------------------
+
+    private int? _padResumeKey; // the pad a pause took away, to bring back on resume
+
+    internal int? PadResumeKeyForTests => _padResumeKey;
+
+    internal TransportPhase CurrentPhase => State switch
+    {
+        TransportState.Playing => TransportPhase.Playing,
+        TransportState.Paused => TransportPhase.Paused,
+        _ => TransportPhase.Stopped,
+    };
+
+    /// <summary>The pad and stop rules for the loaded song: its entry beats the song beats the settings.</summary>
+    internal TransportSettings TransportNow =>
+        TransportRules.Resolve(_settings.Transport ?? new TransportSettings(), _song?.Model.Transport, _song?.Entry?.Transport);
+
+    /// <summary>The pad's part of a transport command, the same whether it came from the screen, keys, MIDI, MMC or voice.</summary>
+    internal async Task ApplyPadAsync(TransportCommand command, TransportPhase phase)
+    {
+        var step = TransportRules.Pad(command, phase, TransportNow, padWasCut: _padResumeKey is not null);
+        var normal = (_settings.Pads ?? new PadSettings()).FadeSec;
+        if (step.FadeIn)
+        {
+            if (_padResumeKey is { } key)
+            {
+                await SendToEngineAsync(e => e.SetPadAsync(fadeSec: Math.Max(0.02, step.FadeSec))); // a fade is fixed when its command arrives
+                await Pads.PlayAsync(key);
+                await SendToEngineAsync(e => e.SetPadAsync(fadeSec: normal));
+            }
+
+            _padResumeKey = null;
+            return;
+        }
+
+        if (step.Action is PadOnTransport.FadeOut or PadOnTransport.Stop && Pads.PlayingKey is { } playing)
+        {
+            if (command == TransportCommand.Pause)
+                _padResumeKey = playing;
+            await SendToEngineAsync(e => e.SetPadAsync(fadeSec: Math.Max(0.02, step.FadeSec)));
+            await Pads.StopAsync();
+            await SendToEngineAsync(e => e.SetPadAsync(fadeSec: normal));
+        }
+
+        if (command == TransportCommand.Stop)
+            _padResumeKey = null; // a stop is not a pause: the pad does not come back with Play
+    }
+
+    // ---- Timecode and MIDI clock (protocol 20) -----------------------------------------------------
+
+    internal TimecodeSettings TimecodeNow => _settings.Timecode ?? new TimecodeSettings();
+
+    internal MidiControlSettings MidiControlNow => _settings.MidiControl ?? new MidiControlSettings();
+
+    private TimecodeRate _timecodeRate = TimecodeRate.Fps30;
+    private string _timecodeText = string.Empty;
+
+    /// <summary>The running timecode as the engine sends it; empty when nothing is sent.</summary>
+    public string TimecodeText { get => _timecodeText; private set => Set(ref _timecodeText, value); }
+
+    public bool HasTimecodeReadout => TimecodeNow is { IsOn: true, ShowInPerform: true };
+
+    private void ApplyTimecode(long? counter)
+    {
+        TimecodeText = counter is { } c && HasTimecodeReadout ? Smpte.Format(c, _timecodeRate) : string.Empty;
+    }
+
+    /// <summary>
+    /// The timecode map of a plan for the entry it plays: the entry's and the song's own choices over the settings, and
+    /// where the song starts (its own offset, else its place in the service).
+    /// </summary>
+    private (IReadOnlyList<TimecodePiece>? Pieces, TimecodeRate Rate) TimecodeFor(SongPlan plan, Song song, ServiceEntry? entry)
+    {
+        var global = TimecodeNow;
+        if (!global.IsOn)
+            return (null, global.Rate);
+        var effective = TimecodeOverrides.Resolve(global, song.Timecode, entry?.Timecode);
+        var start = TimecodeStart(effective, song, entry);
+        return (TimecodeMap.Build(plan, effective.Rate, effective.Follows, effective.TempoMode, start, effective.RelocateOnJump), effective.Rate);
+    }
+
+    private long TimecodeStart(TimecodeSettings effective, Song song, ServiceEntry? entry)
+    {
+        if (TimecodeOverrides.OffsetFrames(effective, song.Timecode, entry?.Timecode) is { } own)
+            return own;
+        if (entry is null || LoadedService is not { } service)
+            return effective.ServiceStartFrames;
+        var index = service.Entries.FindIndex(e => e.Id == entry.Id);
+        if (index < 0)
+            return effective.ServiceStartFrames;
+
+        var songs = service.Entries.Select(e =>
+        {
+            var s = SongOf(e.SongId);
+            var settings = TimecodeOverrides.Resolve(effective, s?.Timecode, e.Timecode);
+            var duration = effective.ServiceTiming == TimecodeServiceTiming.Continuous && s is not null ? EntryPlan.Build(e, s).HeardDurationSec : 0;
+            return (TimecodeOverrides.OffsetFrames(settings, s?.Timecode, e.Timecode), duration);
+        }).ToList();
+        return TimecodeMap.Starts(effective.Rate, effective.ServiceTiming, effective.ServiceStartFrames, effective.SongSpacingFrames, songs)[index];
+    }
+
+    /// <summary>Tells the engine where LTC, MTC and MIDI clock go (Settings › Timecode and › MIDI).</summary>
+    internal async Task OpenTimecodeAsync(EngineClient engine)
+    {
+        var tc = TimecodeNow;
+        var midi = MidiControlNow;
+        try
+        {
+            var mtcOpen = await engine.SetTimecodeAsync(tc.LtcChannel is { } c ? c - 1 : null, tc.LtcLevelDb, tc.MtcPort, tc.WhilePaused, isVirtual: tc.MtcPort is not null && tc.MtcPort.StartsWith("RECompose", StringComparison.Ordinal));
+            var clockOpen = await engine.SetMidiClockAsync(midi.ClockPort, midi.SongPositionPointer, isVirtual: midi.ClockPort is not null && midi.ClockPort.StartsWith("RECompose", StringComparison.Ordinal));
+            if (!string.IsNullOrEmpty(tc.MtcPort) && !mtcOpen)
+                AppLog.Write("Controls", $"MTC out: can't open {tc.MtcPort}");
+            if (!string.IsNullOrEmpty(midi.ClockPort) && !clockOpen)
+                AppLog.Write("Controls", $"MIDI clock out: can't open {midi.ClockPort}");
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineDisconnectedException or OperationCanceledException)
+        {
+            AppLog.Error("Controls", ex);
+        }
+    }
+
+    /// <summary>The timecode or clock settings changed: the outputs and the plan (the map) are sent again.</summary>
+    internal void ReopenTimecode()
+    {
+        OnPropertyChanged(nameof(HasTimecodeReadout));
+        if (_engine is not { } engine)
+            return;
+        _ = OpenTimecodeAsync(engine);
+        PlanSend = SendPlanAsync(IsPlaying ? null : _planPosition);
+    }
+}

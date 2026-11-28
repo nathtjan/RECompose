@@ -135,7 +135,8 @@ public sealed partial class MainViewModel
                     return; // a newer refresh took over while this one was loading
                 var plan = EntryPlan.Build(next, song);
                 var (segments, midi, calls, _) = Automate(plan, song, 0, NextSlotIds);
-                await engine.SetPlanAsync(segments, 0, plan.Grid, plan.TempoFactor, next: true, midi: midi, calls: calls);
+                var (timecode, timecodeRate) = TimecodeFor(plan, song, next);
+                await engine.SetPlanAsync(segments, 0, plan.Grid, plan.TempoFactor, next: true, midi: midi, calls: calls, timecode: timecode, timecodeRate: timecodeRate);
                 if (NextLoadedForTests is { } hook)
                     await hook();
                 _nextEntry = next;
