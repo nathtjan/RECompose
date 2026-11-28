@@ -194,9 +194,10 @@ public sealed class LiveControlTests : IDisposable
             Assert.Equal(2, choruses.Count);
             var second = choruses[1];
             await vm.SeekPlanAsync(second.PlanStart + 1);
-            await Eventually(() => vm.PlanPositionSec > second.PlanStart);
+            await RenderAsync(vm, 0.2); // a seek while playing lands after its fade, which only a render moves
+            Assert.True(vm.PlanPositionSec > second.PlanStart);
             var (_, _, repeat) = await vm.EngineForTests!.RenderOfflineAsync(48000, 2);
-            Assert.InRange(repeat.Timecode!.Value, 108000 + second.SrcStart * 30 + 30 - 3, 108000 + second.SrcStart * 30 + 60 + 3);
+            Assert.InRange(repeat.Timecode!.Value, 108000 + second.SrcStart * 30 + 30 - 3, 108000 + second.SrcStart * 30 + 66 + 3);
             Assert.True(repeat.Timecode.Value < 108000 + (second.PlanStart + 2) * 30, "the repeat counts the chorus again, not the time heard");
         }
         finally
