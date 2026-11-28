@@ -116,7 +116,7 @@ public sealed class ScreenshotTour
     private static void Shot(Window window, string name)
     {
         Dispatcher.UIThread.RunJobs();
-        window.CaptureRenderedFrame()!.Save(Out(name));
+        window.CaptureRenderedFrame()!.Save(Out(name), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
     }
 
     [Fact]
