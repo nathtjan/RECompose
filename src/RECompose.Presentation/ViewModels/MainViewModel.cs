@@ -423,6 +423,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         Pads.ShowSongKey(_song is { } loaded ? ServiceText.EntryKey(loaded.Model, loaded.Entry?.KeyOffset ?? 0)?.PitchClass : null);
         foreach (var name in new[] { nameof(HasLoadedEntry), nameof(EntryKeyText), nameof(EntryTempoText), nameof(EntryKeyWarning), nameof(LiveKeyBadge), nameof(HasLiveKeyBadge) })
             OnPropertyChanged(name);
+        RefreshOverrides();
     }
 
     // ---- Start-up and the engine connection (REL-34) --------------------------------

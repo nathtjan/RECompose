@@ -276,6 +276,42 @@ public sealed class LiveControlTests : IDisposable
     }
 
     [Fact]
+    public async Task A_song_can_choose_its_own_timecode_start_and_pad_rule_and_a_bad_start_is_not_saved()
+    {
+        var (vm, _) = await StartAsync();
+        try
+        {
+            Assert.True(vm.SongOverrides.IsAvailable);
+            Assert.False(vm.EntryOverrides.IsAvailable); // a library song has no service entry
+
+            vm.SongOverrides.Offset = "03:10:00:99";
+            Assert.NotNull(vm.SongOverrides.OffsetError);
+            Assert.Null(vm.Song!.Model.Timecode);
+
+            vm.SongOverrides.Offset = "03:10:00:00";
+            vm.SongOverrides.Follows = OverridesEditor.FollowChoices[2];
+            vm.SongOverrides.PadOnPause = OverridesEditor.PadChoices[3];
+            Assert.Equal("03:10:00:00", vm.Song.Model.Timecode!.Offset);
+            Assert.Equal(Core.Timecode.TimecodeFollows.AsHeard, vm.Song.Model.Timecode.Follows);
+            Assert.Equal(PadOnTransport.Stop, vm.TransportNow.PadOnPause);
+            Assert.Equal(PadOnTransport.FadeOut, vm.TransportNow.PadOnStop); // the setting still rules what the song did not choose
+
+            vm.UndoCommand.Execute(null); // each choice is one undo step
+            Assert.Equal(PadOnTransport.Keep, vm.TransportNow.PadOnPause);
+
+            vm.SongOverrides.Follows = OverridesEditor.FollowChoices[0];
+            vm.SongOverrides.Offset = string.Empty;
+            vm.SongOverrides.PadOnPause = OverridesEditor.PadChoices[0];
+            Assert.Null(vm.Song.Model.Timecode); // nothing chosen is nothing stored
+            Assert.Null(vm.Song.Model.Transport);
+        }
+        finally
+        {
+            await vm.DisposeAsync();
+        }
+    }
+
+    [Fact]
     public async Task MIDI_transport_actions_do_nothing_when_the_transport_is_already_there()
     {
         var (vm, _) = await StartAsync();

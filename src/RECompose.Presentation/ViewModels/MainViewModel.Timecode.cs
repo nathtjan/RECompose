@@ -144,6 +144,40 @@ public sealed partial class MainViewModel
         PlanSend = SendPlanAsync(IsPlaying ? null : _planPosition);
     }
 
+    // ---- A song's and an entry's own choices (the TIMECODE tab) ----------------------------------------------
+
+    private OverridesEditor? _songOverrides, _entryOverrides;
+
+    /// <summary>The loaded song's own choices; an entry's beat them.</summary>
+    public OverridesEditor SongOverrides => _songOverrides ??= new OverridesEditor(
+        "THIS SONG", "Used in every service that does not say otherwise.",
+        () => _song is { } s ? (s.Model.Timecode, s.Model.Transport) : null,
+        (timecode, transport) =>
+        {
+            if (_song is { } s)
+                Commit($"Timecode and pad of {s.Model.Title}", s.Model with { Timecode = timecode, Transport = transport, UpdatedAt = DateTimeOffset.UtcNow }, []);
+        },
+        () => TimecodeNow.Rate);
+
+    /// <summary>The loaded service entry's own choices.</summary>
+    public OverridesEditor EntryOverrides => _entryOverrides ??= new OverridesEditor(
+        "THIS SERVICE ENTRY", "This song in this service only.",
+        () => LoadedEntry is { } e ? (e.Timecode, e.Transport) : null,
+        (timecode, transport) =>
+        {
+            if (LoadedEntry is { } e)
+                UpdateServiceEntry(e.Id, "Timecode and pad", x => x with { Timecode = timecode, Transport = transport });
+        },
+        () => TimecodeNow.Rate);
+
+    public IReadOnlyList<OverridesEditor> OverrideEditors => [SongOverrides, EntryOverrides];
+
+    private void RefreshOverrides()
+    {
+        _songOverrides?.Refresh();
+        _entryOverrides?.Refresh();
+    }
+
     // ---- MIDI Machine Control and program change ------------------------------------------------------
 
     /// <summary>A desk or a DAW's transport. The same idempotent commands as a binding's, ignored unless MMC is on in Settings › MIDI.</summary>

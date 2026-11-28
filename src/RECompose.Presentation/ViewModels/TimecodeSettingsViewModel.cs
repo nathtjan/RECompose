@@ -172,9 +172,6 @@ public sealed class TimecodeSettingsViewModel : ObservableObject
     public static IReadOnlyList<Choice<TimecodeServiceTiming>> ServiceTimings { get; } =
         Choices(("Each song from its own start", TimecodeServiceTiming.EachSongFromItsOwnStart), ("Continuous through the service", TimecodeServiceTiming.Continuous));
 
-    public static IReadOnlyList<Choice<double>> PreRolls { get; } =
-        Choices(("None", 0.0), ("1 s", 1.0), ("2 s", 2.0), ("3 s", 3.0), ("5 s", 5.0), ("10 s", 10.0));
-
     public static IReadOnlyList<Choice<TimecodeWhilePaused>> PauseBehaviours { get; } =
         Choices(("Timecode stops", TimecodeWhilePaused.Stops), ("Last frame repeats", TimecodeWhilePaused.RepeatsLastFrame), ("Keeps running", TimecodeWhilePaused.KeepsRunning));
 
@@ -267,12 +264,6 @@ public sealed class TimecodeSettingsViewModel : ObservableObject
     }
 
     public string? SongSpacingError => _spacingEdit is null ? null : "Not a timecode at this frame rate. Use HH:MM:SS:FF.";
-
-    public Choice<double> PreRoll
-    {
-        get => Pick(PreRolls, Timecode.PreRollSec);
-        set => ChangeTimecode(t => t with { PreRollSec = value.Value }, nameof(PreRoll));
-    }
 
     public Choice<TimecodeWhilePaused> WhilePaused
     {

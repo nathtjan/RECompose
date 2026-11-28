@@ -1222,6 +1222,40 @@
               </Grid>
             </ScrollViewer>
           </TabItem>
+          <TabItem Header="TIMECODE">
+            <ScrollViewer>
+              <StackPanel Margin="16" Spacing="12">
+                <TextBlock Classes="meta" TextWrapping="Wrap"
+                           Text="Timecode and the pad's pause and stop follow Settings. This song or this service entry can start somewhere else or behave differently; the entry beats the song." />
+                <ItemsControl ItemsSource="{Binding OverrideEditors}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:OverridesEditor">
+                      <StackPanel Spacing="6" IsVisible="{Binding IsAvailable}" Margin="0,0,0,12">
+                        <TextBlock Classes="label" Text="{Binding Title}" />
+                        <TextBlock Classes="meta" Text="{Binding Explanation}" />
+                        <Grid ColumnDefinitions="180,260" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="6">
+                          <TextBlock Grid.Row="0" Classes="label" Text="STARTS AT" VerticalAlignment="Center" />
+                          <StackPanel Grid.Row="0" Grid.Column="1" Spacing="2">
+                            <TextBox Text="{Binding Offset}" PlaceholderText="Follows the service" AutomationProperties.Name="Timecode start" />
+                            <TextBlock Classes="meta" Text="{Binding OffsetError}" Foreground="{DynamicResource state-warning}"
+                                       IsVisible="{Binding OffsetError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                          </StackPanel>
+                          <TextBlock Grid.Row="1" Classes="label" Text="TIMECODE FOLLOWS" VerticalAlignment="Center" />
+                          <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{x:Static vm:OverridesEditor.FollowChoices}" SelectedItem="{Binding Follows}" HorizontalAlignment="Stretch" AutomationProperties.Name="Timecode follows" />
+                          <TextBlock Grid.Row="2" Classes="label" Text="FRAME RATE" VerticalAlignment="Center" />
+                          <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{x:Static vm:OverridesEditor.RateChoices}" SelectedItem="{Binding Rate}" HorizontalAlignment="Stretch" AutomationProperties.Name="Frame rate" />
+                          <TextBlock Grid.Row="3" Classes="label" Text="WHEN PAUSED, THE PAD" VerticalAlignment="Center" />
+                          <ComboBox Grid.Row="3" Grid.Column="1" ItemsSource="{x:Static vm:OverridesEditor.PadChoices}" SelectedItem="{Binding PadOnPause}" HorizontalAlignment="Stretch" AutomationProperties.Name="Pad when paused" />
+                          <TextBlock Grid.Row="4" Classes="label" Text="WHEN STOPPED, THE PAD" VerticalAlignment="Center" />
+                          <ComboBox Grid.Row="4" Grid.Column="1" ItemsSource="{x:Static vm:OverridesEditor.PadChoices}" SelectedItem="{Binding PadOnStop}" HorizontalAlignment="Stretch" AutomationProperties.Name="Pad when stopped" />
+                        </Grid>
+                      </StackPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </ScrollViewer>
+          </TabItem>
         </TabControl>
       </Grid>
     </Grid>

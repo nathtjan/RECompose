@@ -283,7 +283,7 @@
           <StackPanel Spacing="10" Margin="16,0,16,0">
             <TextBlock Classes="title" Text="Timecode" />
             <TextBlock Classes="meta" TextWrapping="Wrap" Text="Nothing is sent until an LTC output or an MTC port is chosen. A song or a service entry can set its own start and rate." />
-            <Grid ColumnDefinitions="180,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
+            <Grid ColumnDefinitions="180,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
               <TextBlock Grid.Row="0" Classes="label" Text="LTC OUT" VerticalAlignment="Center" />
               <ComboBox Grid.Row="0" x:Name="LtcChannelSelect" Grid.Column="1" ItemsSource="{Binding LtcChannels}" SelectedItem="{Binding LtcChannel}" HorizontalAlignment="Stretch" AutomationProperties.Name="Ltc Out"
                         ToolTip.Tip="Linear timecode on one output channel, for lighting, video and lyrics software. Off until chosen" />
@@ -312,15 +312,13 @@
                 <TextBox Grid.Row="8" x:Name="SongSpacingBox" Text="{Binding SongSpacing}" AutomationProperties.Name="Song Spacing" MaxWidth="180" HorizontalAlignment="Left" />
                 <TextBlock Classes="meta" Text="{Binding SongSpacingError}" Foreground="{DynamicResource state-warning}" IsVisible="{Binding SongSpacingError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
               </StackPanel>
-              <TextBlock Grid.Row="9" Classes="label" Text="PRE-ROLL" VerticalAlignment="Center" />
-              <ComboBox Grid.Row="9" x:Name="PreRollSelect" Grid.Column="1" ItemsSource="{Binding PreRolls}" SelectedItem="{Binding PreRoll}" HorizontalAlignment="Stretch" AutomationProperties.Name="Pre-Roll" />
-              <TextBlock Grid.Row="10" Classes="label" Text="WHILE PAUSED OR HOLDING" VerticalAlignment="Center" />
-              <ComboBox Grid.Row="10" x:Name="WhilePausedSelect" Grid.Column="1" ItemsSource="{Binding PauseBehaviours}" SelectedItem="{Binding WhilePaused}" HorizontalAlignment="Stretch" AutomationProperties.Name="While Paused Or Holding" />
-              <TextBlock Grid.Row="11" Classes="label" Text="ON A JUMP" VerticalAlignment="Center" />
-              <ComboBox Grid.Row="11" x:Name="OnJumpSelect" Grid.Column="1" ItemsSource="{Binding JumpBehaviours}" SelectedItem="{Binding OnJump}" HorizontalAlignment="Stretch" AutomationProperties.Name="On A Jump"
+              <TextBlock Grid.Row="9" Classes="label" Text="WHILE PAUSED OR HOLDING" VerticalAlignment="Center" />
+              <ComboBox Grid.Row="9" x:Name="WhilePausedSelect" Grid.Column="1" ItemsSource="{Binding PauseBehaviours}" SelectedItem="{Binding WhilePaused}" HorizontalAlignment="Stretch" AutomationProperties.Name="While Paused Or Holding" />
+              <TextBlock Grid.Row="10" Classes="label" Text="ON A JUMP" VerticalAlignment="Center" />
+              <ComboBox Grid.Row="10" x:Name="OnJumpSelect" Grid.Column="1" ItemsSource="{Binding JumpBehaviours}" SelectedItem="{Binding OnJump}" HorizontalAlignment="Stretch" AutomationProperties.Name="On A Jump"
                         ToolTip.Tip="A repeat or a skip sends the new time, or timecode keeps counting from where it was" />
-              <TextBlock Grid.Row="12" Classes="label" Text="IN PERFORM" VerticalAlignment="Center" />
-              <CheckBox Grid.Row="12" x:Name="ShowTimecodeBox" Grid.Column="1" IsChecked="{Binding ShowInPerform}" Content="Show the timecode" />
+              <TextBlock Grid.Row="11" Classes="label" Text="IN PERFORM" VerticalAlignment="Center" />
+              <CheckBox Grid.Row="11" x:Name="ShowTimecodeBox" Grid.Column="1" IsChecked="{Binding ShowInPerform}" Content="Show the timecode" />
             </Grid>
           </StackPanel>
         </ScrollViewer>

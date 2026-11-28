@@ -32,9 +32,6 @@ public sealed record TimecodeSettings
     /// <summary>One song's start to the next's with <see cref="TimecodeServiceTiming.EachSongFromItsOwnStart"/>.</summary>
     public string SongSpacing { get; init; } = "01:00:00:00";
 
-    /// <summary>0–10 s of timecode before the song starts (kept in settings; the lead-in itself is the count-in).</summary>
-    public double PreRollSec { get; init; } = 2;
-
     public TimecodeWhilePaused WhilePaused { get; init; } = TimecodeWhilePaused.Stops;
 
     /// <summary>A jump (a repeat, a skip) sends the new time; false keeps counting from where it was.</summary>
