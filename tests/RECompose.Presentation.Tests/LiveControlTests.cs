@@ -173,6 +173,42 @@ public sealed class LiveControlTests : IDisposable
     }
 
     [Fact]
+    public async Task MIDI_transport_actions_do_nothing_when_the_transport_is_already_there()
+    {
+        var (vm, _) = await StartAsync();
+        try
+        {
+            await vm.RunControlAsync(ControlAction.Resume, ActionSource.Pedal); // stopped: Resume never starts a song
+            await RenderAsync(vm, 0.1);
+            Assert.Equal(RECompose.Engine.TransportState.Stopped, vm.State);
+
+            await vm.RunControlAsync(ControlAction.Play, ActionSource.Pedal);
+            await vm.RunControlAsync(ControlAction.Play, ActionSource.Pedal); // the toggle would pause here
+            await RenderAsync(vm, 0.5);
+            await Eventually(() => vm.State == RECompose.Engine.TransportState.Playing);
+
+            await vm.RunControlAsync(ControlAction.Pause, ActionSource.Pedal);
+            await vm.RunControlAsync(ControlAction.Pause, ActionSource.Pedal);
+            await RenderAsync(vm, 0.1);
+            await Eventually(() => vm.State == RECompose.Engine.TransportState.Paused);
+
+            await vm.RunControlAsync(ControlAction.Resume, ActionSource.Pedal);
+            await vm.RunControlAsync(ControlAction.Resume, ActionSource.Pedal);
+            await RenderAsync(vm, 0.5);
+            await Eventually(() => vm.State == RECompose.Engine.TransportState.Playing);
+
+            await vm.RunControlAsync(ControlAction.Stop, ActionSource.Pedal);
+            await vm.RunControlAsync(ControlAction.Stop, ActionSource.Pedal);
+            await RenderAsync(vm, 0.2);
+            await Eventually(() => vm.State == RECompose.Engine.TransportState.Stopped);
+        }
+        finally
+        {
+            await vm.DisposeAsync();
+        }
+    }
+
+    [Fact]
     public async Task AT21_a_jump_queues_shows_pending_and_lands_at_the_end_of_the_section_without_stopping()
     {
         var (vm, _) = await StartAsync();

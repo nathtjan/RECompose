@@ -293,6 +293,15 @@ public sealed partial class MainViewModel
             case ControlAction.PlayPause:
                 await PlayPauseAsync();
                 break;
+            case ControlAction.Play:
+                await TransportAsync(TransportCommand.Play);
+                break;
+            case ControlAction.Pause:
+                await TransportAsync(TransportCommand.Pause);
+                break;
+            case ControlAction.Resume:
+                await TransportAsync(TransportCommand.Resume);
+                break;
             case ControlAction.Stop:
                 if (IsServiceLock)
                     ShowToast("Stop needs a held press in Service lock.");

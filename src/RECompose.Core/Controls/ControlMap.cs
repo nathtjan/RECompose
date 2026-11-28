@@ -48,6 +48,13 @@ public enum ControlAction
 
     /// <summary>The profile named in <see cref="ControlBinding.Target"/>.</summary>
     SelectProfile,
+
+    /// <summary>Starts or continues; does nothing while playing. Separate from the PlayPause toggle so a doubled message cannot flip it.</summary>
+    Play,
+    Pause,
+
+    /// <summary>Continues from a pause only; never starts a stopped song.</summary>
+    Resume,
 }
 
 /// <summary>What the router passes on: the action, the binding that matched, and for MIDI the note number and value.</summary>
@@ -179,6 +186,9 @@ public static class ControlDefaults
         ControlAction.Go => "GO",
         ControlAction.PlayPause => "Play or pause",
         ControlAction.Stop => "Stop",
+        ControlAction.Play => "Play",
+        ControlAction.Pause => "Pause",
+        ControlAction.Resume => "Resume",
         ControlAction.MoveOn => "Move on",
         ControlAction.Vamp => "Vamp",
         ControlAction.RepeatOnce => "Repeat",

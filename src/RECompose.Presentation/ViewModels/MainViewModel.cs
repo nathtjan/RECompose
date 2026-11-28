@@ -6,6 +6,7 @@ using RECompose.Core.Automation;
 using RECompose.Core.Import;
 using RECompose.Core.Arrangements;
 using RECompose.Core.Commands;
+using RECompose.Core.Controls;
 using RECompose.Core.Library;
 using RECompose.Core.Planning;
 using RECompose.Core.Music;
@@ -902,6 +903,31 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         {
             await _engine.PlayAsync();
             ResendSectionNote(); // AUTO-21
+        }
+    }
+
+    /// <summary>
+    /// Play, Pause, Resume and Stop from any source. Each does nothing when the transport is already there, so a doubled or lost
+    /// message from a desk never flips it (unlike the Play/Pause toggle). The pad's fades follow with the transport rules.
+    /// </summary>
+    internal async Task TransportAsync(TransportCommand command)
+    {
+        if (_engine is null || _song is null)
+            return;
+        var phase = State switch { TransportState.Playing => TransportPhase.Playing, TransportState.Paused => TransportPhase.Paused, _ => TransportPhase.Stopped };
+        if (!TransportRules.Applies(command, phase))
+            return;
+        switch (command)
+        {
+            case TransportCommand.Play or TransportCommand.Resume:
+                await PlayPauseAsync();
+                break;
+            case TransportCommand.Pause:
+                await _engine.PauseAsync(); // not PlayPauseAsync: in a hold that is GO
+                break;
+            default:
+                await StopAsync();
+                break;
         }
     }
 
