@@ -40,7 +40,7 @@ public enum ActionSource
     Voice,
 }
 
-public sealed record LiveAction(LiveActionKind Kind, JumpTiming Timing = JumpTiming.EndOfSection, string? ItemId = null, string? SectionId = null, ActionSource Source = ActionSource.Manual);
+public sealed record LiveAction(LiveActionKind Kind, JumpTiming Timing = JumpTiming.EndOfSection, string? ItemId = null, string? SectionId = null, ActionSource Source = ActionSource.Manual, int Count = 1);
 
 public enum LiveOutcome
 {
@@ -436,7 +436,7 @@ public sealed class LivePlan
             return new LiveResult(LiveOutcome.Rejected, null, "There is no section to repeat.");
 
         var items = plan.Items.Take(spot.Index + 1).ToList();
-        items.AddRange(Live([item with { FadeInSec = 0 }]));
+        items.AddRange(Live(Enumerable.Repeat(item with { FadeInSec = 0 }, Math.Clamp(action.Count, 1, 16))));
         items.AddRange(plan.Items.Skip(spot.Index + 1));
         return Queue(plan, action, spot, items, item.Label);
     }

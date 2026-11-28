@@ -77,6 +77,64 @@ public sealed class ControlRow : ObservableObject
 
     public bool HasOption => OptionLabel.Length > 0;
 
+    // ---- Timing and count of a row's bindings (M11) -----------------------------------------------
+
+    private Choice<JumpTiming?> _timing = TimingChoices[0];
+    private int _count = 2;
+
+    public static IReadOnlyList<Choice<JumpTiming?>> TimingChoices { get; } =
+    [
+        new("Settings default", null), new("End of section", JumpTiming.EndOfSection), new("Next bar", JumpTiming.NextBar),
+        new("Next beat", JumpTiming.NextBeat), new("Immediately", JumpTiming.Immediately),
+    ];
+
+    public static IReadOnlyList<int> Counts { get; } = Enumerable.Range(1, 16).ToList();
+
+    public bool HasTiming => Action is ControlAction.JumpToSection or ControlAction.JumpToTile or ControlAction.MoveOn or ControlAction.End;
+    public bool HasCount => Action == ControlAction.RepeatTimes;
+
+    /// <summary>"Takes effect" for this row's bindings.</summary>
+    public Choice<JumpTiming?> Timing
+    {
+        get => _timing;
+        set
+        {
+            if (Set(ref _timing, value))
+                _owner.SetOption(this, _option);
+        }
+    }
+
+    /// <summary>Extra passes of Repeat several times.</summary>
+    public int Count
+    {
+        get => _count;
+        set
+        {
+            if (Set(ref _count, value))
+                _owner.SetOption(this, _option);
+        }
+    }
+
+    internal void ShowExtras(ControlBinding b)
+    {
+        Set(ref _timing, TimingChoices.FirstOrDefault(c => c.Value == b.Timing) ?? TimingChoices[0], nameof(Timing));
+        Set(ref _count, b.Count > 0 ? b.Count : 2, nameof(Count));
+    }
+
+    /// <summary>Stop and Next song in Service lock: act on a short press.</summary>
+    public bool HasLockOption => Action is ControlAction.Stop or ControlAction.NextSong;
+    private bool _allowInLock;
+
+    public bool AllowInLock
+    {
+        get => _allowInLock;
+        set
+        {
+            if (Set(ref _allowInLock, value))
+                _owner.SetOption(this, _option);
+        }
+    }
+
     /// <summary>The option of this row's bindings; new bindings take it too.</summary>
     public bool Option
     {
@@ -92,12 +150,23 @@ public sealed class ControlRow : ObservableObject
 
     internal bool Is(ControlBinding b) => b.Action == Action && b.Target == Target;
 
-    internal ControlBinding With(ControlBinding b, bool option) => Action switch
+    internal ControlBinding With(ControlBinding b, bool option)
     {
-        ControlAction.PadKey => b with { Hold = option },
-        ControlAction.JumpToSection or ControlAction.JumpToTile => b with { PerformOnly = option },
-        ControlAction.Fader => b with { SoftTakeover = option },
-        _ => b,
+        b = Extras(b);
+        return Action switch
+        {
+            ControlAction.PadKey => b with { Hold = option },
+            ControlAction.JumpToSection or ControlAction.JumpToTile => b with { PerformOnly = option },
+            ControlAction.Fader => b with { SoftTakeover = option },
+            _ => b,
+        };
+    }
+
+    private ControlBinding Extras(ControlBinding b) => b with
+    {
+        Timing = HasTiming ? _timing.Value : b.Timing,
+        Count = HasCount ? _count : b.Count,
+        AllowInLock = HasLockOption ? _allowInLock : b.AllowInLock,
     };
 
     internal bool OptionOf(ControlBinding b) => Action switch
@@ -625,6 +694,14 @@ public sealed class ControlsViewModel : ObservableObject
             first = false;
         }
 
+        rows.Add(new ControlRow(ControlAction.Play, this));
+        rows.Add(new ControlRow(ControlAction.Pause, this));
+        rows.Add(new ControlRow(ControlAction.Resume, this));
+        rows.Add(new ControlRow(ControlAction.RepeatTimes, this));
+        rows.Add(new ControlRow(ControlAction.SkipNext, this));
+        rows.Add(new ControlRow(ControlAction.NextSong, this));
+        rows.Add(new ControlRow(ControlAction.PreviousSong, this));
+
         SectionType[] common = [SectionType.Intro, SectionType.Verse, SectionType.PreChorus, SectionType.Chorus, SectionType.Bridge, SectionType.Ending];
         rows.AddRange(common.Select((t, i) => new ControlRow(ControlAction.JumpToSection, this, t.ToString(), i == 0 ? "Sections" : "")));
         rows.AddRange(Enum.GetValues<SectionType>().Except(common).Select(t => new ControlRow(ControlAction.JumpToSection, this, t.ToString(), more: true)));
@@ -662,7 +739,10 @@ public sealed class ControlsViewModel : ObservableObject
             var bound = bindings.Where(row.Is).ToList();
             row.Inputs = bound.Count == 0 ? "Not bound" : string.Join(" · ", bound.Select(b => b.Display));
             if (bound.Count > 0)
+            {
                 row.ShowOption(row.OptionOf(bound[0]));
+                row.ShowExtras(bound[0]);
+            }
         }
     }
 }

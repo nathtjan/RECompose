@@ -198,12 +198,27 @@ public sealed partial class MainViewModel
         switch (e.Action)
         {
             case ControlAction.JumpToSection:
-                await JumpToSectionTypeAsync(target, source);
+                await JumpToSectionTypeAsync(target, source, e.Binding?.Timing);
+                break;
+            case ControlAction.MoveOn:
+                await LiveAsync(LiveActionKind.MoveOn, source: source, timing: e.Binding?.Timing);
+                break;
+            case ControlAction.End:
+                await LiveAsync(LiveActionKind.End, source: source, timing: e.Binding?.Timing);
+                break;
+            case ControlAction.RepeatTimes:
+                await LiveAsync(LiveActionKind.RepeatOnce, source: source, count: e.Binding is { Count: > 0 } b ? b.Count : 2);
+                break;
+            case ControlAction.Stop when e.Binding?.AllowInLock == true:
+                await StopAsync();
+                break;
+            case ControlAction.NextSong when e.Binding?.AllowInLock == true && NextServiceEntry is { } next:
+                await LoadEntryAsync(next.Id);
                 break;
             case ControlAction.JumpToTile:
                 if (int.TryParse(target, System.Globalization.CultureInfo.InvariantCulture, out var n) && n >= 1 && n <= Tiles.Count
                     && Tiles[n - 1] is { IsCurrent: false, IsHold: false, IsTarget: false } tile)
-                    await LiveAsync(LiveActionKind.JumpToItem, tile.Id, source: source);
+                    await LiveAsync(LiveActionKind.JumpToItem, tile.Id, source: source, timing: e.Binding?.Timing);
                 break;
             case ControlAction.PadKey:
                 await PadKeyAsync(e);
@@ -221,8 +236,25 @@ public sealed partial class MainViewModel
         }
     }
 
+    /// <summary>Skip the next section: jump to the playing item after the one that follows (a section, not the ring-out).</summary>
+    private async Task SkipNextAsync(ActionSource source)
+    {
+        if (EnsureLive() is not { } live)
+            return;
+        var items = live.Committed.Items;
+        var current = live.Committed.ItemIndexAt(_planPosition);
+        var playing = Enumerable.Range(current + 1, Math.Max(0, items.Count - current - 1)).Where(i => items[i].Kind == PlanItemKind.Section).Take(2).ToList();
+        if (playing.Count < 2)
+        {
+            ShowToast("There is no section to skip.");
+            return;
+        }
+
+        await LiveAsync(LiveActionKind.JumpToItem, items[playing[1]].Id, source: source);
+    }
+
     /// <summary>The next section of a type, as voice's "go to the chorus" does (LIVE-50).</summary>
-    private async Task JumpToSectionTypeAsync(string? target, ActionSource source)
+    private async Task JumpToSectionTypeAsync(string? target, ActionSource source, JumpTiming? timing = null)
     {
         if (!Enum.TryParse<SectionType>(target, out var type) || EnsureLive() is not { } live || _song is null)
             return;
@@ -230,10 +262,10 @@ public sealed partial class MainViewModel
         switch (ControlProfiles.FindSection(live.Committed, _planPosition, type))
         {
             case { ItemId: { } item }:
-                await LiveAsync(LiveActionKind.JumpToItem, item, source: source);
+                await LiveAsync(LiveActionKind.JumpToItem, item, source: source, timing: timing);
                 break;
             case { SectionId: { } section }:
-                await LiveAsync(LiveActionKind.JumpToSection, sectionId: section, source: source);
+                await LiveAsync(LiveActionKind.JumpToSection, sectionId: section, source: source, timing: timing);
                 break;
             default:
                 ShowToast($"There is no {SectionTypes.DisplayName(type)} in this song.");
@@ -301,6 +333,18 @@ public sealed partial class MainViewModel
                 break;
             case ControlAction.Resume:
                 await TransportAsync(TransportCommand.Resume);
+                break;
+            case ControlAction.RepeatTimes:
+                await LiveAsync(LiveActionKind.RepeatOnce, source: source, count: 2);
+                break;
+            case ControlAction.SkipNext:
+                await SkipNextAsync(source);
+                break;
+            case ControlAction.NextSong or ControlAction.PreviousSong:
+                if (IsServiceLock)
+                    ShowToast("Changing song needs a held press in Service lock.");
+                else if ((action == ControlAction.NextSong ? NextServiceEntry : PreviousServiceEntry) is { } entry)
+                    await LoadEntryAsync(entry.Id);
                 break;
             case ControlAction.Stop:
                 if (IsServiceLock)

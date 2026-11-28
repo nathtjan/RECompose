@@ -210,7 +210,14 @@
                     <Grid ColumnDefinitions="150,*,Auto,Auto,Auto" Margin="0,3" ColumnSpacing="8">
                       <TextBlock Grid.Column="0" Text="{Binding Name}" VerticalAlignment="Center" FontWeight="SemiBold" />
                       <TextBlock Grid.Column="1" Classes="mono" Text="{Binding Inputs}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                      <CheckBox Grid.Column="2" Content="{Binding OptionLabel}" IsChecked="{Binding Option}" IsVisible="{Binding HasOption}" />
+                      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+                        <CheckBox Content="{Binding OptionLabel}" IsChecked="{Binding Option}" IsVisible="{Binding HasOption}" />
+                        <ComboBox ItemsSource="{x:Static vm:ControlRow.TimingChoices}" SelectedItem="{Binding Timing}" IsVisible="{Binding HasTiming}" MinWidth="150"
+                                  AutomationProperties.Name="Takes effect" ToolTip.Tip="When this key's jump takes effect" />
+                        <ComboBox ItemsSource="{x:Static vm:ControlRow.Counts}" SelectedItem="{Binding Count}" IsVisible="{Binding HasCount}" MinWidth="70"
+                                  AutomationProperties.Name="Extra passes" ToolTip.Tip="How many extra passes" />
+                        <CheckBox Content="Short press in Service lock" IsChecked="{Binding AllowInLock}" IsVisible="{Binding HasLockOption}" />
+                      </StackPanel>
                       <Button Grid.Column="3" Content="{Binding LearnLabel}" Command="{Binding LearnCommand}" MinWidth="170" AutomationProperties.Name="Learn" />
                       <Button Grid.Column="4" Content="Clear" Command="{Binding ClearCommand}" />
                     </Grid>

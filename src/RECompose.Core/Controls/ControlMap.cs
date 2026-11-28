@@ -55,6 +55,14 @@ public enum ControlAction
 
     /// <summary>Continues from a pause only; never starts a stopped song.</summary>
     Resume,
+
+    /// <summary>Repeat the current section several times (<see cref="ControlBinding.Count"/>, default 2).</summary>
+    RepeatTimes,
+
+    /// <summary>Skip the next section: go to the one after it.</summary>
+    SkipNext,
+    NextSong,
+    PreviousSong,
 }
 
 /// <summary>What the router passes on: the action, the binding that matched, and for MIDI the note number and value.</summary>
@@ -146,6 +154,15 @@ public sealed record ControlBinding(ControlAction Action, ControlInput Input, Co
     /// <summary>Jumps: only while Perform is open.</summary>
     public bool PerformOnly { get; init; }
 
+    /// <summary>When a jump, a move on or an ending takes effect for this binding; null follows Settings › Controls.</summary>
+    public Planning.JumpTiming? Timing { get; init; }
+
+    /// <summary>Repeat several times: how many extra passes, 1–16; 0 is the default of 2.</summary>
+    public int Count { get; init; }
+
+    /// <summary>Stop and Next song in Service lock: act on a short press instead of asking for a held one.</summary>
+    public bool AllowInLock { get; init; }
+
     /// <summary>Faders: the level moves only once the controller passes where it already is, so it never jumps.</summary>
     public bool SoftTakeover { get; init; } = true;
 
@@ -189,6 +206,10 @@ public static class ControlDefaults
         ControlAction.Play => "Play",
         ControlAction.Pause => "Pause",
         ControlAction.Resume => "Resume",
+        ControlAction.RepeatTimes => "Repeat several times",
+        ControlAction.SkipNext => "Skip next section",
+        ControlAction.NextSong => "Next song",
+        ControlAction.PreviousSong => "Previous song",
         ControlAction.MoveOn => "Move on",
         ControlAction.Vamp => "Vamp",
         ControlAction.RepeatOnce => "Repeat",

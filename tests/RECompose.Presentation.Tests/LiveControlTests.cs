@@ -206,6 +206,34 @@ public sealed class LiveControlTests : IDisposable
     }
 
     [Fact]
+    public async Task Skip_next_section_jumps_past_the_section_that_follows_and_a_binding_can_set_its_own_timing()
+    {
+        var (vm, _) = await StartAsync();
+        try
+        {
+            await vm.EngineForTests!.PlayAsync(TestContext.Current.CancellationToken);
+            await RenderAsync(vm, 2);
+            await Eventually(() => vm.State == RECompose.Engine.TransportState.Playing);
+
+            await vm.RunControlAsync(ControlAction.SkipNext, ActionSource.Pedal);
+            Assert.True(vm.IsPending);
+            Assert.Equal("VERSE 2", vm.Perform!.Next.Label); // verse 1, chorus, verse 2: the chorus is skipped
+            Assert.Equal("NEXT · PEDAL · PENDING", vm.Perform.Next.Tag);
+            Assert.Equal(8.0, vm.PendingAtSec!.Value, 3);    // at the end of the section, as for any jump
+
+            await vm.CancelLiveAsync();
+            var binding = new ControlBinding(ControlAction.End, ControlInput.Learned(new MidiMessage(ControlKind.Note, 1, 41, 100))) { Timing = JumpTiming.NextBar };
+            await vm.RunControlAsync(new ControlEvent(ControlAction.End, binding, 41, 100), ActionSource.Pedal);
+            Assert.True(vm.IsPending);
+            Assert.True(vm.PendingAtSec!.Value < 8.0, "next bar, not the end of the section");
+        }
+        finally
+        {
+            await vm.DisposeAsync();
+        }
+    }
+
+    [Fact]
     public async Task MIDI_transport_actions_do_nothing_when_the_transport_is_already_there()
     {
         var (vm, _) = await StartAsync();

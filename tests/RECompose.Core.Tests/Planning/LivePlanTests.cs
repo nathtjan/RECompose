@@ -35,6 +35,23 @@ public class LivePlanTests
     }
 
     [Fact]
+    public void Repeat_several_times_adds_that_many_passes_of_the_section_and_a_count_is_kept_inside_one_to_sixteen()
+    {
+        var live = Live("V1 C V2");
+        var chorus = live.Committed.Items.First(i => i.Label == "Chorus 1");
+
+        var result = live.Apply(new LiveAction(LiveActionKind.RepeatOnce, Count: 3), chorus.PlanStart + 1);
+
+        Assert.Equal(LiveOutcome.Queued, result.Outcome);
+        Assert.Equal(["Verse 1", "Chorus 1", "Chorus 1", "Chorus 1", "Chorus 1", "Verse 2"], Labels(live.Plan));
+        AssertContiguous(live.Plan);
+
+        var many = Live("V1 C V2");
+        many.Apply(new LiveAction(LiveActionKind.RepeatOnce, Count: 99), chorus.PlanStart + 1);
+        Assert.Equal(1 + 16, Labels(many.Plan).Count(l => l == "Chorus 1"));
+    }
+
+    [Fact]
     public void AT21_a_jump_to_a_later_section_skips_what_is_between_at_the_end_of_the_section()
     {
         var live = Live("V1 C V2 C E");
