@@ -161,6 +161,25 @@
               <CheckBox x:Name="ContinueBox" Grid.Row="1" Grid.Column="1" IsChecked="{Binding ContinueAsWritten}"
                         Content="Carry on as written instead of returning to the arrangement" />
             </Grid>
+            <StackPanel DataContext="{Binding Extras}" x:DataType="vm:TimecodeSettingsViewModel" Spacing="10" Margin="0,12,0,0">
+              <TextBlock Classes="title" Text="Pause and stop" />
+              <Grid ColumnDefinitions="180,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
+              <TextBlock Grid.Row="0" Classes="label" Text="WHEN PAUSED, THE PAD" VerticalAlignment="Center" />
+              <ComboBox Grid.Row="0" x:Name="PadOnPauseSelect" Grid.Column="1" ItemsSource="{Binding PadActions}" SelectedItem="{Binding PadOnPause}" HorizontalAlignment="Stretch" AutomationProperties.Name="When Paused, The Pad"
+                        ToolTip.Tip="Applies to the screen, keys, MIDI and voice alike. A song or a service entry can set its own" />
+              <TextBlock Grid.Row="1" Classes="label" Text="WHEN STOPPED, THE PAD" VerticalAlignment="Center" />
+              <ComboBox Grid.Row="1" x:Name="PadOnStopSelect" Grid.Column="1" ItemsSource="{Binding PadActions}" SelectedItem="{Binding PadOnStop}" HorizontalAlignment="Stretch" AutomationProperties.Name="When Stopped, The Pad" />
+              <TextBlock Grid.Row="2" Classes="label" Text="PAD FADE OUT" VerticalAlignment="Center" />
+              <ComboBox Grid.Row="2" x:Name="PadFadeOutSelect" Grid.Column="1" ItemsSource="{Binding FadeSeconds}" SelectedItem="{Binding PadFadeOut}" HorizontalAlignment="Stretch" AutomationProperties.Name="Pad Fade Out" />
+              <TextBlock Grid.Row="3" Classes="label" Text="ON RESUME, THE PAD" VerticalAlignment="Center" />
+              <ComboBox Grid.Row="3" x:Name="PadOnResumeSelect" Grid.Column="1" ItemsSource="{Binding PadComesBack}" SelectedItem="{Binding PadOnResume}" HorizontalAlignment="Stretch" AutomationProperties.Name="On Resume, The Pad" />
+              <TextBlock Grid.Row="4" Classes="label" Text="PAD FADE IN" VerticalAlignment="Center" />
+              <ComboBox Grid.Row="4" x:Name="PadFadeInSelect" Grid.Column="1" ItemsSource="{Binding FadeSeconds}" SelectedItem="{Binding PadFadeIn}" HorizontalAlignment="Stretch" AutomationProperties.Name="Pad Fade In" />
+              <TextBlock Grid.Row="5" Classes="label" Text="STOP RETURNS TO" VerticalAlignment="Center" />
+              <ComboBox Grid.Row="5" x:Name="StopTargetSelect" Grid.Column="1" ItemsSource="{Binding StopTargets}" SelectedItem="{Binding StopTarget}" HorizontalAlignment="Stretch" AutomationProperties.Name="Stop Returns To"
+                        ToolTip.Tip="A stop that stays where it is is a pause: Play goes on from there" />
+            </Grid>
+            </StackPanel>
             <DockPanel Margin="0,12,0,0">
               <Button DockPanel.Dock="Right" Content="Restore defaults" Command="{Binding RestoreDefaultsCommand}"
                       ToolTip.Tip="The profile in force goes back to the page-turner keys" />
@@ -228,9 +247,74 @@
               <TextBlock Grid.Row="1" Grid.Column="1" Classes="meta" Text="{Binding ControlOutputStatus}" TextWrapping="Wrap" Foreground="{DynamicResource state-warning}"
                          IsVisible="{Binding ControlOutputStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
             </Grid>
+            <StackPanel DataContext="{Binding Extras}" x:DataType="vm:TimecodeSettingsViewModel" Spacing="10" Margin="0,12,0,0">
+              <TextBlock Classes="title" Text="MIDI in and clock" />
+              <Grid ColumnDefinitions="180,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
+              <TextBlock Grid.Row="0" Classes="label" Text="MIDI MACHINE CONTROL" VerticalAlignment="Center" />
+              <CheckBox Grid.Row="0" x:Name="AcceptMmcBox" Grid.Column="1" IsChecked="{Binding AcceptMmc}" Content="Play, Stop, Pause and Locate from a desk or a DAW" />
+              <TextBlock Grid.Row="1" Classes="label" Text="MMC DEVICE" VerticalAlignment="Center" />
+              <ComboBox Grid.Row="1" x:Name="MmcDeviceSelect" Grid.Column="1" ItemsSource="{Binding MmcDevices}" SelectedItem="{Binding MmcDevice}" HorizontalAlignment="Stretch" AutomationProperties.Name="Mmc Device" />
+              <TextBlock Grid.Row="2" Classes="label" Text="PROGRAM CHANGE PICKS" VerticalAlignment="Center" />
+              <ComboBox Grid.Row="2" x:Name="ProgramChangeSelect" Grid.Column="1" ItemsSource="{Binding ProgramChangeTargets}" SelectedItem="{Binding ProgramChange}" HorizontalAlignment="Stretch" AutomationProperties.Name="Program Change Picks"
+                        ToolTip.Tip="A program change loads that number: song 1 is program 0" />
+              <TextBlock Grid.Row="3" Classes="label" Text="MIDI CLOCK OUT" VerticalAlignment="Center" />
+              <ComboBox Grid.Row="3" x:Name="ClockPortSelect" Grid.Column="1" ItemsSource="{Binding MidiPorts}" SelectedItem="{Binding ClockPort}" HorizontalAlignment="Stretch" AutomationProperties.Name="Midi Clock Out"
+                        ToolTip.Tip="Keeps arpeggiators and DAWs on the song's tempo; on Windows use a loopMIDI port" />
+              <TextBlock Grid.Row="4" Classes="label" Text="SONG POSITION" VerticalAlignment="Center" />
+              <CheckBox Grid.Row="4" x:Name="SongPositionBox" Grid.Column="1" IsChecked="{Binding SongPositionPointer}" Content="Send the song position when playing starts mid-song" />
+            </Grid>
+            </StackPanel>
             <TextBlock Classes="title" Text="Guide calls" Margin="0,12,0,0" />
             <CheckBox IsChecked="{Binding ReplaceGuideCalls}" Content="Replace guide calls that announce the wrong section"
                       ToolTip.Tip="After a change, the guide's call for the section as written is silenced and the right one plays" />
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
+      <TabItem Header="Timecode">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" DataContext="{Binding Extras}" x:DataType="vm:TimecodeSettingsViewModel">
+          <StackPanel Spacing="10" Margin="16,0,16,0">
+            <TextBlock Classes="title" Text="Timecode" />
+            <TextBlock Classes="meta" TextWrapping="Wrap" Text="Nothing is sent until an LTC output or an MTC port is chosen. A song or a service entry can set its own start and rate." />
+            <Grid ColumnDefinitions="180,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
+              <TextBlock Grid.Row="0" Classes="label" Text="LTC OUT" VerticalAlignment="Center" />
+              <ComboBox Grid.Row="0" x:Name="LtcChannelSelect" Grid.Column="1" ItemsSource="{Binding LtcChannels}" SelectedItem="{Binding LtcChannel}" HorizontalAlignment="Stretch" AutomationProperties.Name="Ltc Out"
+                        ToolTip.Tip="Linear timecode on one output channel, for lighting, video and lyrics software. Off until chosen" />
+              <TextBlock Grid.Row="1" Classes="label" Text="LTC LEVEL" VerticalAlignment="Center" />
+              <ComboBox Grid.Row="1" x:Name="LtcLevelSelect" Grid.Column="1" ItemsSource="{Binding LtcLevels}" SelectedItem="{Binding LtcLevel}" HorizontalAlignment="Stretch" AutomationProperties.Name="Ltc Level" />
+              <TextBlock Grid.Row="2" Classes="label" Text="MTC OUT" VerticalAlignment="Center" />
+              <ComboBox Grid.Row="2" x:Name="MtcPortSelect" Grid.Column="1" ItemsSource="{Binding MidiPorts}" SelectedItem="{Binding MtcPort}" HorizontalAlignment="Stretch" AutomationProperties.Name="Mtc Out"
+                        ToolTip.Tip="MIDI timecode on this port; on Windows use a loopMIDI port" />
+              <TextBlock Grid.Row="3" Classes="label" Text="FRAME RATE" VerticalAlignment="Center" />
+              <ComboBox Grid.Row="3" x:Name="RateSelect" Grid.Column="1" ItemsSource="{Binding Rates}" SelectedItem="{Binding Rate}" HorizontalAlignment="Stretch" AutomationProperties.Name="Frame Rate" />
+              <TextBlock Grid.Row="4" Classes="label" Text="TIMECODE FOLLOWS" VerticalAlignment="Center" />
+              <ComboBox Grid.Row="4" x:Name="FollowsSelect" Grid.Column="1" ItemsSource="{Binding FollowChoices}" SelectedItem="{Binding Follows}" HorizontalAlignment="Stretch" AutomationProperties.Name="Timecode Follows"
+                        ToolTip.Tip="The recording: a repeated chorus repeats its timecode and lyrics stay on their lines. What is heard: timecode counts straight through" />
+              <TextBlock Grid.Row="5" Classes="label" Text="AT A CHANGED TEMPO" VerticalAlignment="Center" />
+              <ComboBox Grid.Row="5" x:Name="TempoModeSelect" Grid.Column="1" ItemsSource="{Binding TempoModes}" SelectedItem="{Binding TempoMode}" HorizontalAlignment="Stretch" AutomationProperties.Name="At A Changed Tempo"
+                        ToolTip.Tip="A slower song can run its timecode slower too, or keep normal speed and jump to the right place at each section" />
+              <TextBlock Grid.Row="6" Classes="label" Text="SERVICE TIMING" VerticalAlignment="Center" />
+              <ComboBox Grid.Row="6" x:Name="ServiceTimingSelect" Grid.Column="1" ItemsSource="{Binding ServiceTimings}" SelectedItem="{Binding ServiceTiming}" HorizontalAlignment="Stretch" AutomationProperties.Name="Service Timing" />
+              <TextBlock Grid.Row="7" Classes="label" Text="SERVICE START" VerticalAlignment="Center" />
+              <StackPanel Grid.Column="1" Spacing="2">
+                <TextBox Grid.Row="7" x:Name="ServiceStartBox" Text="{Binding ServiceStart}" AutomationProperties.Name="Service Start" MaxWidth="180" HorizontalAlignment="Left" />
+                <TextBlock Classes="meta" Text="{Binding ServiceStartError}" Foreground="{DynamicResource state-warning}" IsVisible="{Binding ServiceStartError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              </StackPanel>
+              <TextBlock Grid.Row="8" Classes="label" Text="SONG SPACING" VerticalAlignment="Center" />
+              <StackPanel Grid.Column="1" Spacing="2">
+                <TextBox Grid.Row="8" x:Name="SongSpacingBox" Text="{Binding SongSpacing}" AutomationProperties.Name="Song Spacing" MaxWidth="180" HorizontalAlignment="Left" />
+                <TextBlock Classes="meta" Text="{Binding SongSpacingError}" Foreground="{DynamicResource state-warning}" IsVisible="{Binding SongSpacingError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              </StackPanel>
+              <TextBlock Grid.Row="9" Classes="label" Text="PRE-ROLL" VerticalAlignment="Center" />
+              <ComboBox Grid.Row="9" x:Name="PreRollSelect" Grid.Column="1" ItemsSource="{Binding PreRolls}" SelectedItem="{Binding PreRoll}" HorizontalAlignment="Stretch" AutomationProperties.Name="Pre-Roll" />
+              <TextBlock Grid.Row="10" Classes="label" Text="WHILE PAUSED OR HOLDING" VerticalAlignment="Center" />
+              <ComboBox Grid.Row="10" x:Name="WhilePausedSelect" Grid.Column="1" ItemsSource="{Binding PauseBehaviours}" SelectedItem="{Binding WhilePaused}" HorizontalAlignment="Stretch" AutomationProperties.Name="While Paused Or Holding" />
+              <TextBlock Grid.Row="11" Classes="label" Text="ON A JUMP" VerticalAlignment="Center" />
+              <ComboBox Grid.Row="11" x:Name="OnJumpSelect" Grid.Column="1" ItemsSource="{Binding JumpBehaviours}" SelectedItem="{Binding OnJump}" HorizontalAlignment="Stretch" AutomationProperties.Name="On A Jump"
+                        ToolTip.Tip="A repeat or a skip sends the new time, or timecode keeps counting from where it was" />
+              <TextBlock Grid.Row="12" Classes="label" Text="IN PERFORM" VerticalAlignment="Center" />
+              <CheckBox Grid.Row="12" x:Name="ShowTimecodeBox" Grid.Column="1" IsChecked="{Binding ShowInPerform}" Content="Show the timecode" />
+            </Grid>
           </StackPanel>
         </ScrollViewer>
       </TabItem>

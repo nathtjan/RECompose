@@ -11,6 +11,7 @@ public enum SettingsTab
     Voice,
     Controls,
     Midi,
+    Timecode,
     Assistant,
     Storage,
     Updates,
@@ -39,6 +40,7 @@ public sealed class SettingsViewModel : ObservableObject
     public bool HasAudio => Audio is not null;
     public ControlsViewModel Controls => Main.Controls;
     public AssistantViewModel Assistant => Main.Assistant;
+    public TimecodeSettingsViewModel Extras => Main.Controls.Extras;
 
     /// <summary>The selected tab as a <see cref="SettingsTab"/> number.</summary>
     public int SelectedIndex { get => _selectedIndex; set => Set(ref _selectedIndex, value); }

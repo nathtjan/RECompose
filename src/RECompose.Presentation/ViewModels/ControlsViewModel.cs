@@ -296,6 +296,11 @@ public sealed class ControlsViewModel : ObservableObject
         }
     }
 
+    /// <summary>Pause and stop, MMC, MIDI clock and timecode settings (M11).</summary>
+    public TimecodeSettingsViewModel Extras => _extras ??= new TimecodeSettingsViewModel(_main);
+
+    private TimecodeSettingsViewModel? _extras;
+
     // ---- MIDI out (SET-30) --------------------------------------------------------------------
 
     private IReadOnlyList<string> _midiPorts = ["None"];
