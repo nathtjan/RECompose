@@ -12,6 +12,7 @@
 #include "audio/song.h"
 #include "audio/transition.h"
 #include "audio/clip_player.h"
+#include "audio/encoder.h"
 #include "audio/midi_out.h"
 #include "audio/voice_input.h"
 
@@ -272,7 +273,20 @@ private:
     std::array<std::string, audio::kPadKeys> padFiles_;
     audio::PadLoopSpec padLoop_;
 
-    std::unique_ptr<juce::AudioFormatWriter> bounceWriter_; // the file `bounce` is writing (protocol 17)
+    // The file `bounce` is writing (protocol 17; formats, rate and bitrate in 21). With another rate than the song's,
+    // each channel goes through a resampler and `finish` flushes their tails.
+    struct BounceFile
+    {
+        std::unique_ptr<audio::FileEncoder> encoder;
+        std::vector<std::unique_ptr<r8b::CDSPResampler24>> resamplers; // empty: the song's own rate
+        double ratio = 1.0;
+        int channels = 2;
+        std::int64_t framesIn = 0, framesOut = 0;
+    };
+    static constexpr int kBounceBlock = 65536; // frames through the resamplers at a time
+    std::unique_ptr<BounceFile> bounce_;
+    bool writeBounce (const float* const* channels, int frames);
+    bool finishBounce();
 
     std::atomic<bool> callbackActive_ { false };
     std::atomic<int> outputLatency_ { 0 };

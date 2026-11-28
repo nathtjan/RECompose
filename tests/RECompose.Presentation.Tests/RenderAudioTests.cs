@@ -139,4 +139,38 @@ public sealed class RenderAudioTests : IDisposable
         Assert.Equal(["Bounce - Mix (2).flac"], second);
         Assert.Equal("fLaC", System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(Path.Combine(folder, first[0])), 0, 4));
     }
+
+    [Fact]
+    public async Task A_file_can_be_written_at_another_sample_rate_and_keeps_the_songs_length_and_level()
+    {
+        var vm = await StartAsync();
+        var folder = Path.Combine(_root, "rate");
+
+        var files = await vm.RenderToFolderAsync(Options([new(RenderSourceKind.Mix)]) with { SampleRate = 44100 }, folder);
+
+        var path = Path.Combine(folder, Assert.Single(files));
+        var bytes = File.ReadAllBytes(path);
+        var fmt = System.Text.Encoding.ASCII.GetString(bytes).IndexOf("fmt ", StringComparison.Ordinal);
+        Assert.Equal(44100, BitConverter.ToInt32(bytes, fmt + 12)); // the fmt chunk's rate
+        var mix = Read(path);
+        Assert.InRange(mix.Frames, 3 * 44100 - 1024, 3 * 44100 + 1024);
+        Assert.True(mix.Peak > 0.5f, $"the resampled mix keeps its level, {mix.Peak}");
+    }
+
+    [Fact]
+    public async Task An_mp3_is_written_with_the_chosen_bitrate()
+    {
+        var vm = await StartAsync();
+        var folder = Path.Combine(_root, "mp3");
+
+        var cbr = await vm.RenderToFolderAsync(Options([new(RenderSourceKind.Mix)]) with { Format = RenderFormat.Mp3, BitrateKbps = 128 }, folder);
+        var vbr = await vm.RenderToFolderAsync(Options([new(RenderSourceKind.Mix)]) with { Format = RenderFormat.Mp3, Mp3VbrQuality = 0 }, folder);
+
+        Assert.Equal(["Bounce - Mix.mp3"], cbr);
+        var bytes = File.ReadAllBytes(Path.Combine(folder, cbr[0]));
+        Assert.True(bytes[0] == 0xFF && (bytes[1] & 0xE0) == 0xE0, "an MP3 frame header first");
+        Assert.InRange(bytes.Length, 128000 / 8 * 3 * 8 / 10, 128000 / 8 * 3 * 12 / 10); // three seconds at 128 kbps
+        Assert.Equal(["Bounce - Mix (2).mp3"], vbr);
+        Assert.True(new FileInfo(Path.Combine(folder, vbr[0])).Length > 0);
+    }
 }

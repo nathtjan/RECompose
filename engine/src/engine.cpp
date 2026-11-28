@@ -3,6 +3,8 @@
 
 #include "message_handler.h"
 
+#include <CDSPResampler.h>
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -1674,7 +1676,8 @@ void Engine::renderBlocks (juce::AudioBuffer<float>& buffer, int channels, int f
 }
 
 // Protocol 17: renders the loaded song to a file in pieces, so a long song needs no memory and the app can show progress
-// and cancel between calls. Only for an engine started for the purpose (no audio device open).
+// and cancel between calls. Only for an engine started for the purpose (no audio device open). Protocol 21: MP3 and AAC,
+// a bitrate, and a sample rate other than the song's.
 juce::var Engine::bounce (const juce::var& message)
 {
     if (cur().song == nullptr)
@@ -1686,35 +1689,43 @@ juce::var Engine::bounce (const juce::var& message)
     const int channel = juce::jlimit (0, kMaxOutputChannels - 1, static_cast<int> (number (message, "channel", 0.0)));
     const int width = juce::jlimit (1, kMaxOutputChannels - channel, static_cast<int> (number (message, "width", 2.0)));
     const int channels = channel + width;
+    const double songRate = cur().song->sampleRate;
 
     if (const auto path = text (message, "path"); path.isNotEmpty())
     {
-        bounceWriter_.reset();
-        const juce::File file (path);
-        file.deleteFile();
-        auto stream = std::make_unique<juce::FileOutputStream> (file);
-        if (stream->failedToOpen())
-            return makeError ({}, "writeFailed", "The file could not be written: " + stream->getStatus().getErrorMessage());
+        bounce_.reset();
+        audio::EncodeSpec spec;
+        if (! audio::encodeKindFromName (text (message, "format"), spec.kind))
+            return makeError ({}, "badMessage", "Unknown format: " + text (message, "format"));
+        if (! audio::canEncode (spec.kind))
+            return makeError ({}, "unsupportedFormat", "This system has no encoder for " + text (message, "format") + ".");
+        spec.bits = static_cast<int> (number (message, "bits", 24.0));
+        spec.kbps = juce::jlimit (32, 320, static_cast<int> (number (message, "kbps", 256.0)));
+        spec.vbrQuality = juce::jlimit (-1, 9, static_cast<int> (number (message, "vbrQuality", -1.0)));
+        const double wanted = number (message, "sampleRate", 0.0);
+        spec.sampleRate = wanted >= 8000.0 && wanted <= 192000.0 ? wanted : songRate;
+        spec.channels = width;
 
-        const bool flac = text (message, "format") == "flac";
-        const int bits = static_cast<int> (number (message, "bits", 24.0));
-        juce::WavAudioFormat wav;
-        juce::FlacAudioFormat flacFormat;
-        juce::AudioFormat& format = flac ? static_cast<juce::AudioFormat&> (flacFormat) : static_cast<juce::AudioFormat&> (wav);
-        auto options = juce::AudioFormatWriterOptions{}
-                           .withSampleRate (cur().song->sampleRate)
-                           .withNumChannels (width)
-                           .withBitsPerSample (bits == 32 ? 32 : bits == 16 ? 16 : 24);
-        if (! flac && bits == 32)
-            options = options.withSampleFormat (juce::AudioFormatWriterOptions::SampleFormat::floatingPoint);
-        std::unique_ptr<juce::OutputStream> out = std::move (stream);
-        bounceWriter_ = format.createWriterFor (out, options);
-        if (bounceWriter_ == nullptr)
-            return makeError ({}, "writeFailed", "The file format does not allow " + juce::String (width) + " channels at " + juce::String (bits) + " bits.");
+        juce::String error;
+        auto encoder = audio::FileEncoder::open (juce::File (path), spec, error);
+        if (encoder == nullptr)
+            return makeError ({}, "writeFailed", error);
+        auto file = std::make_unique<BounceFile>();
+        file->encoder = std::move (encoder);
+        file->channels = width;
+        if (std::abs (spec.sampleRate - songRate) > 0.5)
+        {
+            file->ratio = spec.sampleRate / songRate;
+            for (int c = 0; c < width; ++c)
+                file->resamplers.push_back (std::make_unique<r8b::CDSPResampler24> (songRate, spec.sampleRate, kBounceBlock));
+        }
+        bounce_ = std::move (file);
     }
 
-    if (bounceWriter_ == nullptr)
+    if (bounce_ == nullptr)
         return makeError ({}, "badMessage", "bounce needs a path to start a file.");
+    if (bounce_->channels != width)
+        return makeError ({}, "badMessage", "bounce keeps the width its file started with.");
 
     juce::AudioBuffer<float> buffer (channels, frames);
     renderBlocks (buffer, channels, frames);
@@ -1722,12 +1733,76 @@ juce::var Engine::bounce (const juce::var& message)
     float peak = 0.0f;
     for (int c = channel; c < channels; ++c)
         peak = std::max (peak, buffer.getMagnitude (c, 0, frames));
-    juce::AudioBuffer<float> slice (buffer.getArrayOfWritePointers() + channel, width, frames);
-    bounceWriter_->writeFromAudioSampleBuffer (slice, 0, frames);
+    const bool written = writeBounce (buffer.getArrayOfReadPointers() + channel, frames);
+    const bool finished = written && (! flag (message, "finish", false) || finishBounce());
+    if (! written || ! finished)
+    {
+        bounce_.reset();
+        return makeError ({}, "writeFailed", "The file could not be written.");
+    }
     if (flag (message, "finish", false))
-        bounceWriter_.reset(); // closes and flushes the file
+        bounce_.reset();
 
     return Obj().set ("type", "bounced").set ("frames", frames).set ("peak", peak);
+}
+
+bool Engine::writeBounce (const float* const* channels, int frames)
+{
+    auto& b = *bounce_;
+    if (b.resamplers.empty())
+    {
+        b.framesIn += frames;
+        b.framesOut += frames;
+        return b.encoder->write (channels, frames);
+    }
+
+    std::vector<double> in (static_cast<std::size_t> (kBounceBlock));
+    std::vector<std::vector<float>> out (static_cast<std::size_t> (b.channels));
+    std::vector<const float*> pointers (static_cast<std::size_t> (b.channels));
+    for (int done = 0; done < frames;)
+    {
+        const int n = std::min (kBounceBlock, frames - done);
+        int produced = -1;
+        for (int c = 0; c < b.channels; ++c)
+        {
+            if (channels != nullptr)
+                std::copy (channels[c] + done, channels[c] + done + n, in.begin());
+            else
+                std::fill_n (in.begin(), n, 0.0); // the tail flush
+            double* result = nullptr;
+            const int got = b.resamplers[static_cast<std::size_t> (c)]->process (in.data(), n, result);
+            produced = produced < 0 ? got : std::min (produced, got);
+            auto& o = out[static_cast<std::size_t> (c)];
+            o.resize (static_cast<std::size_t> (got));
+            std::transform (result, result + got, o.begin(), [] (double v) { return static_cast<float> (v); });
+            pointers[static_cast<std::size_t> (c)] = o.data();
+        }
+
+        if (channels != nullptr)
+            b.framesIn += n;
+        // A file is as long as the song at its own rate: the tail flush stops there.
+        const auto target = static_cast<std::int64_t> (std::llround (static_cast<double> (b.framesIn) * b.ratio));
+        const int keep = channels != nullptr ? produced : static_cast<int> (std::clamp<std::int64_t> (target - b.framesOut, 0, produced));
+        if (keep > 0 && ! b.encoder->write (pointers.data(), keep))
+            return false;
+        b.framesOut += keep;
+        done += n;
+    }
+    return true;
+}
+
+bool Engine::finishBounce()
+{
+    auto& b = *bounce_;
+    if (! b.resamplers.empty())
+    {
+        // The resamplers hold back their latency's worth: push silence through until the file has the song's length.
+        const auto target = static_cast<std::int64_t> (std::llround (static_cast<double> (b.framesIn) * b.ratio));
+        for (int i = 0; i < 64 && b.framesOut < target; ++i)
+            if (! writeBounce (nullptr, kBounceBlock))
+                return false;
+    }
+    return b.encoder->finish();
 }
 
 juce::var Engine::renderOffline (const juce::var& message)

@@ -114,4 +114,29 @@ public sealed class AudioRenderTests
         Assert.NotNull(Assert.Single(Plan(Of(all) with { Format = RenderFormat.Flac16 }, wide)).Problem);
         Assert.Null(Assert.Single(Plan(Of(all) with { Format = RenderFormat.Wav24 }, wide)).Problem);
     }
+
+    [Fact]
+    public void Mp3_and_aac_hold_two_channels_and_take_their_own_extension()
+    {
+        var wide = Enumerable.Range(0, 2).Select(i => T($"t{i}", TrackGroups.Keys, channel: i * 2)).ToArray();
+        var all = new RenderSource(RenderSourceKind.AllOutputs);
+
+        Assert.Equal("MP3 holds up to 2 channels; this has 4.", Assert.Single(Plan(Of(all) with { Format = RenderFormat.Mp3 }, wide)).Problem);
+        Assert.NotNull(Assert.Single(Plan(Of(all) with { Format = RenderFormat.Aac }, wide)).Problem);
+        Assert.Equal("Song - Mix.mp3", Assert.Single(AudioRender.Plan("Song", Tracks, Audio, Of(Mix) with { Format = RenderFormat.Mp3 }, [])).FileName);
+        Assert.Equal("Song - Mix.m4a", Assert.Single(AudioRender.Plan("Song", Tracks, Audio, Of(Mix) with { Format = RenderFormat.Aac }, [])).FileName);
+    }
+
+    [Theory]
+    [InlineData(RenderFormat.Wav24, null, 96000, 96000)]
+    [InlineData(RenderFormat.Wav24, 44100, 48000, 44100)]
+    [InlineData(RenderFormat.Mp3, null, 48000, 48000)]
+    [InlineData(RenderFormat.Mp3, null, 96000, 48000)]
+    [InlineData(RenderFormat.Mp3, null, 88200, 44100)]
+    [InlineData(RenderFormat.Aac, null, 32000, 44100)]
+    [InlineData(RenderFormat.Aac, 48000, 44100, 48000)]
+    public void The_file_is_written_at_the_rate_asked_for_else_the_nearest_the_format_holds(RenderFormat format, int? requested, int songRate, int expected)
+    {
+        Assert.Equal(expected, format.OutputRate(requested, songRate));
+    }
 }

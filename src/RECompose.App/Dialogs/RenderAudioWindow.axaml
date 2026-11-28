@@ -43,7 +43,19 @@
         <CheckBox Content="The arrangement's own mutes" IsChecked="{Binding RespectArrangementMutes}" />
 
         <TextBlock Classes="label" Text="FORMAT" />
-        <ComboBox ItemsSource="{Binding Formats}" SelectedItem="{Binding Format}" AutomationProperties.Name="Format" />
+        <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="8">
+          <TextBlock Classes="meta" Text="Type" VerticalAlignment="Center" />
+          <ComboBox x:Name="FormatSelect" Grid.Column="1" ItemsSource="{Binding Formats}" SelectedItem="{Binding SelectedFormat}" MinWidth="220"
+                    AutomationProperties.Name="Format" />
+          <TextBlock Grid.Row="1" Classes="meta" Text="Sample rate" VerticalAlignment="Center" />
+          <ComboBox x:Name="SampleRateSelect" Grid.Row="1" Grid.Column="1" ItemsSource="{Binding SampleRates}" SelectedItem="{Binding SelectedSampleRate}" MinWidth="220"
+                    AutomationProperties.Name="Sample rate" />
+          <TextBlock Grid.Row="2" Classes="meta" Text="Bitrate" VerticalAlignment="Center" IsVisible="{Binding IsLossy}" />
+          <ComboBox x:Name="BitrateSelect" Grid.Row="2" Grid.Column="1" ItemsSource="{Binding Bitrates}" SelectedItem="{Binding SelectedBitrate}" MinWidth="220"
+                    IsVisible="{Binding IsLossy}" AutomationProperties.Name="Bitrate" />
+        </Grid>
+        <TextBlock Classes="meta" TextWrapping="Wrap" IsVisible="{Binding IsLossy}"
+                   Text="MP3 and AAC hold one or two channels: a wider output is left out. For a master or an archive, WAV or FLAC keep every detail." />
       </StackPanel>
     </ScrollViewer>
   </DockPanel>

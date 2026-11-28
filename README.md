@@ -70,6 +70,7 @@ You need an audio interface or your computer's own output. A multi-output interf
 - Reorder, repeat, cut and shorten sections with no editing of the audio.
 - Section names in band words (Verse 2, Chorus 3), with checks for arrangements that won't play as written.
 - Version history and undo for every change.
+- Render audio: the mix, each output, bus or track as the song plays now, to WAV, FLAC, MP3 or AAC (macOS and Windows), at the song's own sample rate or another, with the bitrate you choose.
 
 **Services**
 - A song's arrangement, key, tempo, count-in, mix preset and transition (segue, crossfade or pad) for each service.

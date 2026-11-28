@@ -38,7 +38,7 @@ public sealed partial class MainViewModel
         foreach (var track in visible)
             sources.Add(new("Tracks", new RenderSource(RenderSourceKind.Track, track.Name, track.Id)));
 
-        var dialog = new RenderAudioViewModel(model.Title, sources);
+        var dialog = new RenderAudioViewModel(model.Title, sources, (int)Math.Round(song.SampleRate));
         if (!await _dialogs.EditRenderAsync(dialog))
             return;
         var options = dialog.Options();
@@ -135,7 +135,9 @@ public sealed partial class MainViewModel
                 {
                     var frames = (int)Math.Min(chunk, total - done);
                     var last = done + frames >= total;
-                    await engine.BounceAsync(frames, pass.Channel, pass.Width, done == 0 ? path : null, options.Format.IsFlac() ? "flac" : "wav", options.Format.Bits(), last, ct);
+                    await engine.BounceAsync(frames, pass.Channel, pass.Width, done == 0 ? path : null, options.Format.EngineName(), options.Format.Bits(), last, ct,
+                        sampleRate: options.Format.OutputRate(options.SampleRate, (int)Math.Round(loaded.SampleRate)),
+                        kbps: options.BitrateKbps, vbrQuality: options.Format == RenderFormat.Mp3 ? options.Mp3VbrQuality : null);
                     if (last)
                         break;
                 }

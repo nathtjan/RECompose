@@ -753,7 +753,8 @@ public sealed class EngineClient : IAsyncDisposable
     /// Protocol 17: renders <paramref name="frames"/> of the loaded song to a file. The first call names the <paramref name="path"/>
     /// and format; later calls append; <paramref name="finish"/> closes it. Returns the peak of what was written.
     /// </summary>
-    public async Task<double> BounceAsync(int frames, int channel, int width, string? path = null, string format = "wav", int bits = 24, bool finish = false, CancellationToken ct = default)
+    public async Task<double> BounceAsync(int frames, int channel, int width, string? path = null, string format = "wav", int bits = 24, bool finish = false, CancellationToken ct = default,
+        int? sampleRate = null, int kbps = 320, int? vbrQuality = null)
     {
         var request = new JsonObject { ["frames"] = frames, ["channel"] = channel, ["width"] = width, ["finish"] = finish };
         if (path is not null)
@@ -761,6 +762,11 @@ public sealed class EngineClient : IAsyncDisposable
             request["path"] = path;
             request["format"] = format;
             request["bits"] = bits;
+            request["kbps"] = kbps; // protocol 21: MP3 (constant) and AAC
+            if (vbrQuality is { } q)
+                request["vbrQuality"] = q;
+            if (sampleRate is { } rate)
+                request["sampleRate"] = rate;
         }
 
         var reply = await Session.Connection.RequestAsync("bounce", request, ct).ConfigureAwait(false);
