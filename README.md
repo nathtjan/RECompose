@@ -91,9 +91,16 @@ You need an audio interface or your computer's own output. A multi-output interf
 - Service lock guards against stray keys.
 - Drive it with keys, a page-turner, a MIDI foot pedal or a MIDI controller, all set with Learn. Controllers can jump to sections, play pads, move faders, switch profiles and light up to show what is playing.
 - Rehearsal loops a section with a count-in.
+- Play, Pause, Resume and Stop are separate commands for a controller, so a doubled or lost message never flips the transport. Repeat a section several times, skip the next, change song, and choose per key when a jump takes effect.
+- Choose what the pad does when you pause and stop: keep playing, fade out or stop, with its own fade times, for all songs or one song or service entry.
 
 **Voice control**
 - Talk into a talkback mic and RECompose follows band directions ("go to the bridge after this", "back to chorus two", "never mind") as it does a key or a pedal. Speech is recognised on your computer, with no internet connection.
+
+**Timecode and sync**
+- Sends LTC (audio) and MTC (MIDI) timecode so lighting, video and lyrics software such as ProPresenter can follow a song. Timecode can follow the recording, so a repeated chorus brings its lyrics back, or follow what is heard. 24, 25, 29.97 (drop-frame or not) and 30 frames; each song can start at its own time.
+- MIDI clock out with song position, and MIDI Machine Control in so a desk or a DAW can play, pause, stop and locate.
+- Everything is off until you choose an output in Settings.
 
 **Spoken guide and automation**
 - A spoken guide calls each section a bar ahead, and count-ins are spoken. When a live change makes the guide track's own call wrong, it is replaced.

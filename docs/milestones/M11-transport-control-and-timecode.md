@@ -2,7 +2,7 @@
 
 **Goal:** a MIDI controller, a DAW or a lighting desk can run the whole transport and the live arrangement without anyone touching the screen, pads behave on pause and stop the way the MD chooses, and RECompose sends timecode (LTC and MTC) and MIDI clock that lighting, video and other machines follow, with an offset per song.
 
-**Status:** planned. Requirement IDs for the new behaviour are to be assigned by the product owner; until then this plan cites the existing ones it extends (LIVE-50…55, PB-44, SET-30, REL-34).
+**Status:** built (28 Nov 2026), ready to test with [the test guide](../testing/M11-test-guide.md); the ProPresenter and hardware steps (demo 6 to 11) have only been checked against rendered audio, not a real reader. Requirement IDs for the new behaviour are to be assigned by the product owner; until then this doc cites the existing ones it extends (LIVE-50…55, PB-44, SET-30, REL-34). What differs from the plan is under [Known gaps](#known-gaps).
 
 **Starting point:** milestone 10. A key, a note, a CC or a program change can be bound to Play/Pause (one toggle), Stop, Move on, Vamp, Repeat once, End, Loop, Restart section, Jump to section or tile, Key up/down, pad keys and faders (protocol 9); controller feedback has its own MIDI output (protocol 18). Pause and Stop leave the pad as it is. There is no timecode, no MIDI clock and no MMC.
 
@@ -43,7 +43,7 @@ On the product owner's PC with the milestone 4 service, a MIDI controller and a 
 3. Set one song's *pad when paused* to Keeps playing: only that song keeps its pad on Pause.
 4. Bind Repeat ×N (3) with *Next bar*, Skip next section and Jump to ending. Each acts at its own timing, shows on the NEXT card with `PEDAL`, and lights the controller pad while pending.
 5. In Service lock, Stop on the controller does nothing until held for 0.6 s; Next does its job at once.
-6. Turn on LTC on output 8 and MTC at 25 fps, service start 01:00:00:00, each song from its own start. Song 1 reads 01:00:00:00 after the 2 s pre-roll; song 2 reads 02:00:00:00. A song with offset 03:10:00:00 starts there. The Perform status row shows the running timecode.
+6. Turn on LTC on output 8 and MTC at 25 fps, service start 01:00:00:00, each song from its own start. Song 1 reads 01:00:00:00 at its first bar, with the count-in counting up to it; song 2 reads 02:00:00:00. A song with offset 03:10:00:00 starts there. The Perform status row shows the running timecode.
 7. In *as written* (the default), vamp a chorus three times: each pass repeats the chorus's timecode and the reader's lighting cue after the chorus lands on the music. Skip a section: timecode jumps over it. Switch the song to *as heard*: timecode keeps counting through the vamp and the cue after it lands late.
 8. Pause: LTC stops (or repeats its last frame, or keeps running, per the setting). Jump to a later section: the reader follows within one frame.
 9. MIDI clock to a DAW follows a tempo change from KEY/TEMPO; MMC Play and Stop from the DAW drive RECompose when MMC is on and are ignored when it is off.
@@ -64,9 +64,9 @@ CI covers: idempotent commands, the pause and stop rules for every source, the o
 | Controller | Tap or long press per binding; Service lock allow list; feedback for playing, pending and holding on the existing controller output (protocol 18) |
 | Program change | Selects a song in the service or an arrangement variant |
 | MMC in | Play, Stop, Pause, Deferred Play, Locate; device ID filter |
-| Timecode | `TimecodeMap` in Core; LTC generated track; MTC quarter-frames and full frames; frame rates incl. drop-frame; offsets per song and entry; pre-roll; pause, hold and jump behaviour; Perform readout |
+| Timecode | `TimecodeMap` in Core; LTC generated track; MTC quarter-frames and full frames; frame rates incl. drop-frame; offsets per song and entry; pause, hold and jump behaviour; Perform readout |
 | MIDI clock | 24 PPQN from the plan tempo; Start, Stop, Continue; Song Position Pointer |
-| Settings | Audio › Pause and Stop, Controls per binding, MIDI additions, new Timecode tab, song and entry fields; schema version 3 for settings, songs and services, with migration from 2 |
+| Settings | Audio › Pause and Stop, Controls per binding, MIDI additions, new Timecode tab, song and entry fields; optional fields in settings, songs and service entries (no schema bump) |
 | Engine | Protocol 20: `setTimecode`, `setMidiClock`, `timecode` on `setPlan`, the `timecode` track, the `timecode` snapshot field |
 | Log | Every MIDI and MMC transport action with its source; timecode start, stop and jumps in the LOG tab |
 
@@ -97,8 +97,8 @@ SettingsMigration  2 → 3                                                      
 | # | Package | Size | Exit |
 |---|---|---|---|
 | WP1 | Core: `TransportRules`, idempotent transport actions in `ControlAction`, override order, Stop target | S | Unit tests for every source and override |
-| WP2 | Core: `TimecodeMap` (both modes, pre-roll, holds, vamps, jumps, pauses, offsets, service timing, every frame rate incl. drop-frame, tempo in both tempo modes, song changes) and `MidiClockPlan` | M | Unit tests with known timecodes at known plan seconds; drop-frame at the 10-minute boundaries |
-| WP3 | Core: settings, song and service fields, schema 3 and migration | S | Round-trip and migration tests on version 2 files |
+| WP2 | Core: `TimecodeMap` (both modes, holds, vamps, jumps, pauses, offsets, service timing, every frame rate incl. drop-frame, tempo in both tempo modes, song changes) and `MidiClockPlan` | M | Unit tests with known timecodes at known plan seconds; drop-frame at the 10-minute boundaries |
+| WP3 | Core: settings, song and service fields, as optional fields | S | Round-trip tests, and a file from before loads with everything off |
 | WP4 | App: transport commands from every source, pad fades on pause, stop and resume, Service lock allow list, tap or long press per binding | M | Presentation tests; demo steps 1–3, 5 |
 | WP5 | App: Repeat ×N, Skip next section, Jump to ending, timing per binding, program change selects, feedback states | M | Presentation tests; demo step 4 |
 | WP6 | Engine: protocol 20, LTC track, MTC and clock on the MIDI thread, snapshot field, through the silent clock and failover | L | C++ tests: LTC decoded from an offline render to the frame, MTC sequences, clock spacing, jump and pause behaviour |
@@ -119,8 +119,19 @@ Suggested order: WP1–3 (pure), WP4 and WP5 (usable on the next release without
 | ProPresenter does not fire a cue again when timecode goes back over it, so a vamped chorus shows its slides once | Found in demo step 11 before WP7 is done; the fallback is to send a short stop and a locate before each pass, and if that fails, document that repeats need *as heard* for that song |
 | ProPresenter or a desk rejects timecode at a changed speed | *Normal speed, relocated each section* is one setting away; the default changes if the test fails |
 | Drop-frame mistakes | One implementation in Core with tests at every 10-minute boundary; the engine never counts frames itself |
-| Schema 3 breaks older files | Migration from 2 with tests; older versions must refuse a version 3 file with a clear message instead of dropping the new fields (check what they do today in WP3) |
+| An older version opens a file with the new fields and saves it without them | The fields are optional and the old reader ignores them, so nothing breaks, but a song's timecode offset is lost if an old version re-saves it; keep the versions in step on one machine |
 
 ## Known gaps
 
-None yet.
+What was built differs from the plan here, and these are not done:
+
+- **No pre-roll setting.** Playback cannot start before Play, so the count-in is the pre-roll: timecode counts up through it and reaches the song's start at the first bar. The setting would have been a second name for the count-in.
+- **No schema bump.** The new settings, song and entry fields are optional and absent in older files, as pads were, so there is no version 3 and no migration.
+- **A crossfade or segue does not switch timecode at the incoming song's first item** (decision 13). One song owns the timecode at a time: the one that started first, until it stops. After a crossfade the incoming song's timecode starts when the outgoing one has stopped. Check it with ProPresenter (demo step 11) before relying on lyrics through a crossfade.
+- **The ProPresenter behaviours are untested against ProPresenter:** whether it fires a cue again after timecode goes back over it (decision 12) and whether it accepts timecode at a changed speed (decision 11). LTC is verified by decoding the rendered audio; MTC and clock by their message sequences; none of it by a real reader, a real MIDI port or a real device.
+- **LTC is a square wave.** Real LTC has slower edges; a reader that is fussy about ringing may want a filter. The level is a setting.
+- **MIDI clock takes the song grid's beat as a quarter note**, so a song counted in eighths (6/8) runs the clock at twice the tempo a DAW expects.
+- **Song changes from a controller in Service lock** show a toast ("needs a held press"). The press-and-hold for MIDI is not built; the binding's "Short press in Service lock" option lets one control through.
+- **Tap tempo and tempo nudge** stay out (they change the plan tempo and need their own rules).
+- **Per-binding press (tap or long)** is the existing long-press binding (LIVE-54); no new control was added to the row.
+- **An MMC locate** goes to the first place at or after the playhead where the timecode map reaches that time, and does nothing when timecode is off for that song's map or the label does not exist at its rate.
