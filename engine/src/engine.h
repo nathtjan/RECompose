@@ -86,6 +86,13 @@ private:
         bool normalize = false;
     };
 
+    // The timecode map as the app sent it, in plan seconds (protocol 20): the counter at `at`, `perSec` more per plan second.
+    struct TcSpec
+    {
+        double at = 0, end = 0, frame = 0, perSec = 0;
+        bool locate = false;
+    };
+
     // Where the plan clock waits for GO, in plan seconds (protocol 8, PB-52).
     struct HoldSpec
     {
@@ -114,6 +121,8 @@ private:
         std::vector<HoldSpec> holdSpec;
         std::vector<MidiSpec> midiSpec;
         std::vector<CallSpec> callSpec;
+        std::vector<TcSpec> tcSpec;
+        audio::TcRate tcRate = audio::TcRate::fps30;
         std::int64_t pendingSwapFrame = -1; // a swap the playhead has not reached yet, in output frames
         GridSpec grid;
         double tempo = 1.0; // the entry tempo (protocol 5): plan seconds per output second
@@ -182,6 +191,10 @@ private:
     juce::var sendMidi (const juce::var& message);
     juce::var setControlOutput (const juce::var& message);
     juce::var sendControlMidi (const juce::var& message);
+    juce::var setTimecode (const juce::var& message);  // protocol 20: LTC channel and level, MTC port, what a pause does
+    juce::var setMidiClock (const juce::var& message); // protocol 20: MIDI clock out
+    void applyTimecode();
+    void sendTimecodeMidi();
     void sendMidiNow (const std::vector<audio::PlanMidi>& messages); // any thread: sends and reports `midiOut`
     void runMidiOut();
     juce::var setTrack (const juce::var& message);
@@ -298,6 +311,13 @@ private:
     audio::MidiOutQueue midiQueue_;
     std::mutex midiOutMutex_;
     std::unique_ptr<juce::MidiOutput> midiOut_;
+    audio::TimecodeOut timecodeOut_;
+    std::mutex tcOutMutex_;
+    std::unique_ptr<juce::MidiOutput> mtcOut_, clockOut_; // protocol 20
+    int tcLtcChannel_ = -1;
+    float tcLevelDb_ = -12.0f;
+    bool tcSongPosition_ = true;
+    audio::TcWhilePaused tcWhilePaused_ = audio::TcWhilePaused::stops;
     std::mutex controlOutMutex_;
     std::unique_ptr<juce::MidiOutput> controlOut_; // protocol 18: lit buttons and moving faders on the controller
     std::atomic<std::uint32_t> midiChannels_ { 0 }; // bit per channel used, for panic (REL-40)

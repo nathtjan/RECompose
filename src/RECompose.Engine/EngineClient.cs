@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using RECompose.Core.Planning;
+using RECompose.Core.Timecode;
 using System.Globalization;
 using System.Text.Json.Nodes;
 
@@ -177,7 +178,8 @@ public sealed record EngineSnapshot(
     string Route = "none",
     double LostSec = 0,
     bool MainBack = false,
-    VoiceState? Voice = null)
+    VoiceState? Voice = null,
+    long? Timecode = null)
 {
     /// <summary>The frame being heard: the render position minus the output latency while playing (PB-4).</summary>
     public long HeardFrame => State == TransportState.Playing ? Math.Max(0, Frame - Latency) : Frame;
@@ -217,7 +219,8 @@ public sealed record EngineSnapshot(
             (string?)o["route"] ?? "none",
             (double?)o["lostSec"] ?? 0,
             (bool?)o["mainBack"] ?? false,
-            o["voice"] is JsonObject v ? new VoiceState((bool?)v["on"] ?? false, (float?)v["level"] ?? -100, (bool?)v["hearing"] ?? false) : null);
+            o["voice"] is JsonObject v ? new VoiceState((bool?)v["on"] ?? false, (float?)v["level"] ?? -100, (bool?)v["hearing"] ?? false) : null,
+            (long?)o["timecode"]);
     }
 }
 
@@ -307,6 +310,44 @@ public sealed class EngineClient : IAsyncDisposable
         if (isVirtual)
             request["virtual"] = true;
         var reply = await Session.Connection.RequestAsync("setMidiOutput", request, ct).ConfigureAwait(false);
+        return (bool?)reply["open"] ?? false;
+    }
+
+    internal static string TimecodeRateName(TimecodeRate rate) => rate switch
+    {
+        TimecodeRate.Fps24 => "24",
+        TimecodeRate.Fps25 => "25",
+        TimecodeRate.Fps2997Drop => "29.97df",
+        TimecodeRate.Fps2997 => "29.97",
+        _ => "30",
+    };
+
+    /// <summary>Timecode out (protocol 20): LTC on an output channel (0-based; null none) at a level, MTC on a MIDI port, and what a pause does. True when the MTC port opened.</summary>
+    public async Task<bool> SetTimecodeAsync(int? ltcChannel, double levelDb, string? mtcPort, TimecodeWhilePaused whilePaused, bool isVirtual = false, CancellationToken ct = default)
+    {
+        var request = new JsonObject
+        {
+            ["ltcChannel"] = ltcChannel ?? -1,
+            ["levelDb"] = levelDb,
+            ["whilePaused"] = whilePaused switch { TimecodeWhilePaused.RepeatsLastFrame => "repeats", TimecodeWhilePaused.KeepsRunning => "runs", _ => "stops" },
+        };
+        if (!string.IsNullOrEmpty(mtcPort))
+            request["mtcPort"] = mtcPort;
+        if (isVirtual)
+            request["virtual"] = true;
+        var reply = await Session.Connection.RequestAsync("setTimecode", request, ct).ConfigureAwait(false);
+        return (bool?)reply["mtcOpen"] ?? false;
+    }
+
+    /// <summary>MIDI clock out (protocol 20) with Song Position Pointer; null closes it. True when it opened.</summary>
+    public async Task<bool> SetMidiClockAsync(string? port, bool songPosition, bool isVirtual = false, CancellationToken ct = default)
+    {
+        var request = new JsonObject { ["songPosition"] = songPosition };
+        if (!string.IsNullOrEmpty(port))
+            request["port"] = port;
+        if (isVirtual)
+            request["virtual"] = true;
+        var reply = await Session.Connection.RequestAsync("setMidiClock", request, ct).ConfigureAwait(false);
         return (bool?)reply["open"] ?? false;
     }
 
@@ -576,7 +617,8 @@ public sealed class EngineClient : IAsyncDisposable
     /// </summary>
     public async Task<long> SetPlanAsync(IEnumerable<PlanSegment> segments, double? positionSec = null, PlanGrid? grid = null, double tempo = 1,
         bool next = false, CancellationToken ct = default, IEnumerable<PlanHold>? holds = null, double? swapAtSec = null,
-        IEnumerable<RECompose.Core.Automation.TimedMidi>? midi = null, IEnumerable<EngineCall>? calls = null)
+        IEnumerable<RECompose.Core.Automation.TimedMidi>? midi = null, IEnumerable<EngineCall>? calls = null,
+        IReadOnlyList<TimecodePiece>? timecode = null, TimecodeRate timecodeRate = TimecodeRate.Fps30)
     {
         var list = new JsonArray();
         foreach (var s in segments)
@@ -643,6 +685,21 @@ public sealed class EngineClient : IAsyncDisposable
                     call["from"] = from;
                 return (JsonNode)call;
             }).ToArray());
+
+        // Protocol 20: the counter at each plan second, for LTC and MTC (M11). The app decides the time; the engine renders it.
+        if (timecode is { Count: > 0 })
+            request["timecode"] = new JsonObject
+            {
+                ["rate"] = TimecodeRateName(timecodeRate),
+                ["pieces"] = new JsonArray(timecode.Select(t => (JsonNode)new JsonObject
+                {
+                    ["at"] = t.PlanStart,
+                    ["end"] = t.PlanEnd,
+                    ["frame"] = t.StartFrame,
+                    ["perSec"] = t.FramesPerPlanSec,
+                    ["locate"] = t.Locate,
+                }).ToArray()),
+            };
 
         // Protocol 8: while playing, the plan takes effect at this plan second with no seek (ARR-90).
         if (swapAtSec is { } swapAt)

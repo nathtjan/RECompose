@@ -6,6 +6,7 @@
 // changes lives in the "audio thread only" fields.
 #pragma once
 
+#include "audio/timecode.h"
 #include "audio/block_queue.h"
 #include "audio/clip_player.h"
 #include "audio/stretcher.h"
@@ -118,6 +119,7 @@ struct PlanCall
 
 struct Plan
 {
+    TcMap timecode; // protocol 20: the counter at each plan frame, for LTC and MTC; empty = none
     std::vector<PlanSegment> segments;
     std::vector<PlanHold> holds; // ascending frames
     std::vector<PlanMidi> midi;  // ascending frames

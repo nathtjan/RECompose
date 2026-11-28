@@ -4,6 +4,7 @@
 #include "audio/click.h"
 #include "audio/midi_out.h"
 #include "audio/pads.h"
+#include "audio/timecode.h"
 
 #include <algorithm>
 #include <chrono>
@@ -539,6 +540,8 @@ void Player::process (float* const* outputs, int numOutputs, int numSamples, boo
         // Idle: keep the queues moving so a seek or a load can buffer, and nothing else (PB-90).
         if (song_ != nullptr)
             dropStaleBlocks();
+        if (timecode_ != nullptr)
+            timecode_->idle (this, plan_, transport_ == TransportState::paused, position_frames_, numSamples, outputs, numOutputs);
         publish();
         return;
     }
@@ -578,6 +581,8 @@ void Player::process (float* const* outputs, int numOutputs, int numSamples, boo
             // click run until GO.
             const int n = std::min (kChunk, numSamples - done);
             renderHoldClick (outputs, numOutputs, done, n);
+            if (timecode_ != nullptr)
+                timecode_->idle (this, plan_, true, position_frames_, n, outputs, numOutputs, done);
             holdFrames_ += n;
             done += n;
             continue;
@@ -594,6 +599,9 @@ void Player::process (float* const* outputs, int numOutputs, int numSamples, boo
             frames = static_cast<int> (std::min<std::int64_t> (frames, swapFrame_ - position_frames_)); // the swap lands on a chunk edge
         if (const auto* hold = nextHold(); hold != nullptr && position_frames_ < hold->frame)
             frames = static_cast<int> (std::min<std::int64_t> (frames, hold->frame - position_frames_));
+        if (plan_ != nullptr)
+            if (const auto next = plan_->timecode.nextStart (position_frames_); next > position_frames_)
+                frames = static_cast<int> (std::min<std::int64_t> (frames, next - position_frames_)); // a timecode jump lands on a chunk edge
         if (const auto* segment = locateSegment())
         {
             frames = static_cast<int> (std::min<std::int64_t> (frames, segment->end - position_frames_)); // mutes and fades change at the seams
@@ -795,6 +803,10 @@ void Player::renderChunk (float* const* outputs, int numOutputs, int offset, int
     }
     storeMax (song_->masterPeak[0], masterPeak[0]);
     storeMax (song_->masterPeak[1], masterPeak[1]);
+
+    // Protocol 20: timecode and MIDI clock for the frames just played, after the master gain and the transport fade (LTC must not fade).
+    if (timecode_ != nullptr && plan_ != nullptr)
+        timecode_->advance (this, *plan_, position_frames_, frames, outputs, numOutputs, offset);
 
     // Protocol 13: the plan's MIDI messages in the frames just played; a seek jumps over the ones between (AUTO-5).
     if (midi_ != nullptr && plan_ != nullptr && ! plan_->midi.empty())

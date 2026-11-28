@@ -10,7 +10,8 @@ add_executable(recompose_engine_tests
     test_analysis.cpp
     test_silent_clock.cpp
     test_voice.cpp
-    test_render.cpp)
+    test_render.cpp
+    test_timecode.cpp)
 
 target_link_libraries(recompose_engine_tests PRIVATE recompose_engine_core)
 

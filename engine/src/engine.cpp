@@ -77,6 +77,7 @@ Engine::Engine()
     {
         slot.player.setPads (&pads_);
         slot.player.setMidiOut (&midiQueue_);
+        slot.player.setTimecode (&timecodeOut_);
     }
     midiThread_ = std::thread ([this] { runMidiOut(); });
     devices_.addChangeListener (this);
@@ -127,6 +128,8 @@ juce::var Engine::handle (const juce::String& type, const juce::var& message)
     if (type == "sendMidi")     return sendMidi (message);
     if (type == "setControlOutput") return setControlOutput (message);
     if (type == "sendControlMidi")  return sendControlMidi (message);
+    if (type == "setTimecode")  return setTimecode (message);
+    if (type == "setMidiClock") return setMidiClock (message);
     if (type == "go")           return go();
     if (type == "panic")        return panic();
     if (type == "setTrack")     return setTrack (message);
@@ -463,6 +466,75 @@ void Engine::sendMidiNow (const std::vector<audio::PlanMidi>& messages)
     push (Obj().set ("type", "midiOut").set ("messages", sent));
 }
 
+namespace
+{
+std::unique_ptr<juce::MidiOutput> openMidiPort (const juce::String& name, bool makeVirtual)
+{
+    if (name.isEmpty())
+        return nullptr;
+    if (makeVirtual)
+    {
+#if JUCE_MAC || JUCE_LINUX
+        return juce::MidiOutput::createNewDevice (name);
+#else
+        return nullptr;
+#endif
+    }
+    for (const auto& device : juce::MidiOutput::getAvailableDevices())
+        if (device.name == name)
+            return juce::MidiOutput::openDevice (device.identifier);
+    return nullptr;
+}
+} // namespace
+
+// Protocol 20 (M11): where LTC goes (an output channel, 0-based; -1 none), how loud, the MTC port, and what a pause does to it.
+juce::var Engine::setTimecode (const juce::var& message)
+{
+    auto port = openMidiPort (text (message, "mtcPort"), flag (message, "virtual", false));
+    const bool mtcOpen = port != nullptr;
+    const auto pause = text (message, "whilePaused");
+    {
+        const std::lock_guard lock (tcOutMutex_);
+        mtcOut_ = std::move (port);
+        tcLtcChannel_ = static_cast<int> (number (message, "ltcChannel", -1.0));
+        tcLevelDb_ = static_cast<float> (number (message, "levelDb", -12.0));
+        tcWhilePaused_ = pause == "repeats" ? audio::TcWhilePaused::repeatsLastFrame : pause == "runs" ? audio::TcWhilePaused::keepsRunning : audio::TcWhilePaused::stops;
+    }
+    applyTimecode();
+    return Obj().set ("type", "timecode").set ("ltcChannel", tcLtcChannel_).set ("mtcOpen", mtcOpen);
+}
+
+// Protocol 20: MIDI clock out, with Start, Stop, Continue and Song Position Pointer; no port closes it.
+juce::var Engine::setMidiClock (const juce::var& message)
+{
+    auto port = openMidiPort (text (message, "port"), flag (message, "virtual", false));
+    const bool open = port != nullptr;
+    {
+        const std::lock_guard lock (tcOutMutex_);
+        clockOut_ = std::move (port);
+        tcSongPosition_ = flag (message, "songPosition", true);
+    }
+    applyTimecode();
+    return Obj().set ("type", "midiClock").set ("open", open);
+}
+
+void Engine::applyTimecode()
+{
+    const std::lock_guard lock (tcOutMutex_);
+    timecodeOut_.configure (tcLtcChannel_, tcLevelDb_, mtcOut_ != nullptr, clockOut_ != nullptr, tcSongPosition_, tcWhilePaused_);
+}
+
+void Engine::sendTimecodeMidi()
+{
+    audio::TcMidi m;
+    while (timecodeOut_.queue().pop (m))
+    {
+        const std::lock_guard lock (tcOutMutex_);
+        if (auto* port = m.port == 0 ? mtcOut_.get() : clockOut_.get())
+            port->sendMessageNow (juce::MidiMessage (m.bytes, m.size));
+    }
+}
+
 // The MIDI thread: sends what the players queued, a millisecond or so after the audio thread played past it.
 void Engine::runMidiOut()
 {
@@ -474,6 +546,7 @@ void Engine::runMidiOut()
         while (midiQueue_.pop (m))
             batch.push_back (m);
         sendMidiNow (batch);
+        sendTimecodeMidi();
         std::this_thread::sleep_for (std::chrono::milliseconds (1));
     }
 }
@@ -890,6 +963,7 @@ juce::var Engine::injectDeviceLoss (const juce::var& message)
         for (auto& slot : slots_)
             slot.player.prepare (engineRate(), audio::SilentClock::kBlock, deviceChannels_.load());
         transitions_.prepare (engineRate());
+        timecodeOut_.setSampleRate (engineRate());
         pads_.prepare (engineRate());
         silent_.start (engineRate(), deviceChannels_.load());
         route_ = Route::silent;
@@ -1082,6 +1156,7 @@ juce::var Engine::loadSong (const juce::var& message, Slot& s)
     s.holdSpec.clear();
     s.midiSpec.clear();
     s.callSpec.clear();
+    s.tcSpec.clear();
     s.pendingSwapFrame = -1;
     s.grid = {};
     s.tempo = 1.0;
@@ -1311,6 +1386,20 @@ std::unique_ptr<audio::Plan> Engine::buildPlan (double rate, const Slot& s)
         plan->segments.push_back (std::move (segment));
     }
 
+    plan->timecode.rate = s.tcRate;
+    for (const auto& t : s.tcSpec)
+    {
+        audio::TcPiece piece;
+        piece.start = frames (t.at);
+        piece.end = frames (t.end);
+        if (piece.end <= piece.start)
+            continue;
+        piece.counter = t.frame;
+        piece.perFrame = t.perSec * tempo / rate; // counter per plan second, per output frame
+        piece.locate = t.locate;
+        plan->timecode.pieces.push_back (piece);
+    }
+
     for (const auto& hold : s.holdSpec)
     {
         audio::PlanHold h;
@@ -1453,7 +1542,29 @@ juce::var Engine::setPlan (const juce::var& message, Slot& s)
         std::stable_sort (calls.begin(), calls.end(), [] (const CallSpec& a, const CallSpec& b) { return a.at < b.at; });
     }
 
+    // Protocol 20: the timecode map. Absent means none.
+    std::vector<TcSpec> timecode;
+    auto tcRate = audio::TcRate::fps30;
+    if (const auto tc = message.getProperty ("timecode", {}); tc.isObject())
+    {
+        audio::tcParseRate (text (tc, "rate").toRawUTF8(), tcRate);
+        if (const auto* list = tc.getProperty ("pieces", {}).getArray())
+            for (const auto& piece : *list)
+            {
+                TcSpec spec;
+                spec.at = std::max (0.0, number (piece, "at", 0.0));
+                spec.end = std::max (spec.at, number (piece, "end", spec.at));
+                spec.frame = number (piece, "frame", 0.0);
+                spec.perSec = number (piece, "perSec", 0.0);
+                spec.locate = flag (piece, "locate", false);
+                timecode.push_back (spec);
+            }
+        std::sort (timecode.begin(), timecode.end(), [] (const TcSpec& a, const TcSpec& b) { return a.at < b.at; });
+    }
+
     const auto previousTempo = s.tempo;
+    s.tcSpec = std::move (timecode);
+    s.tcRate = tcRate;
     s.planSpec = std::move (parsed);
     s.holdSpec = std::move (holds);
     s.midiSpec = std::move (midi);
@@ -1533,6 +1644,7 @@ void Engine::renderBlocks (juce::AudioBuffer<float>& buffer, int channels, int f
     for (auto& slot : slots_)
         slot.player.prepare (s.song->sampleRate, 512, channels);
     transitions_.prepare (s.song->sampleRate);
+    timecodeOut_.setSampleRate (s.song->sampleRate);
     pads_.prepare (s.song->sampleRate);
     std::vector<float*> pointers (static_cast<std::size_t> (channels));
 
@@ -1713,6 +1825,7 @@ juce::var Engine::snapshot()
         .set ("route", routeName (route_))
         .set ("lostSec", route_ == Route::silent || route_ == Route::fallback ? static_cast<double> (juce::Time::getMillisecondCounter() - lostAtMs_) / 1000.0 : 0.0)
         .set ("mainBack", mainBack_)
+        .set ("timecode", timecodeOut_.published() >= 0.0 ? juce::var (static_cast<juce::int64> (std::floor (timecodeOut_.published()))) : juce::var())
         .set ("voice", voiceChannel_ >= 0 ? Obj().set ("on", voiceOn_.load()).set ("level", voiceLevelDb_).set ("hearing", voice_.hearing()) : juce::var())
         .set ("meters", meters)
         .set ("master", masterArray)
@@ -1949,6 +2062,7 @@ void Engine::audioDeviceAboutToStart (juce::AudioIODevice* device)
     for (auto& slot : slots_)
         slot.player.prepare (rate, device->getCurrentBufferSizeSamples(), device->getActiveOutputChannels().getHighestBit() + 1);
     transitions_.prepare (rate);
+    timecodeOut_.setSampleRate (rate);
     pads_.prepare (rate);
     deviceRate_.store (rate);
     voice_.prepare (rate);

@@ -16,6 +16,7 @@ namespace rec::audio
 {
 class PadPlayer;
 class MidiOutQueue;
+class TimecodeOut;
 }
 
 #include <array>
@@ -102,6 +103,9 @@ public:
     // Message thread, before the device starts: where the plan's MIDI messages go as the playhead passes them (protocol 13).
     void setMidiOut (MidiOutQueue* midi) noexcept { midi_ = midi; }
 
+    // Message thread, before the device starts: timecode and MIDI clock out (protocol 20), shared by the players.
+    void setTimecode (TimecodeOut* timecode) noexcept { timecode_ = timecode; }
+
     // Snapshot values, readable from any thread.
     TransportState state() const noexcept { return static_cast<TransportState> (state_.load()); }
     std::int64_t position() const noexcept { return position_.load(); }
@@ -170,6 +174,7 @@ private:
     double sampleRate_ = 48000.0;
     PadPlayer* pads_ = nullptr;
     MidiOutQueue* midi_ = nullptr;
+    TimecodeOut* timecode_ = nullptr;
     const PlanSegment* lastSegment_ = nullptr; // the segment the pads were last told about
     const Plan* plan_ = nullptr;        // the plan in play
     const Plan* pendingPlan_ = nullptr; // takes effect when the pending seek lands
