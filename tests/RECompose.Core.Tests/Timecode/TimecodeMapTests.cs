@@ -106,4 +106,29 @@ public class TimecodeMapTests
         var starts = TimecodeMap.Starts(TimecodeRate.Fps30, TimecodeServiceTiming.Continuous, Start, 108000, songs);
         Assert.Equal([Start, Start + 300], starts);
     }
+
+    [Fact]
+    public void A_locate_finds_the_place_in_the_plan_where_the_counter_reaches_that_frame()
+    {
+        var plan = Plan("V1 C1 C1 V2");
+        var map = Map(plan);
+        var chorus = Section(plan, 1);
+        var frame = Start + (chorus.SrcStart + 2) * Fps;
+
+        // The chorus plays twice: a locate from the start finds the first pass, from the second pass's start the second.
+        var first = TimecodeMap.PlanAt(map, frame)!.Value;
+        Assert.Equal(chorus.PlanStart + 2, first, 6);
+        var later = TimecodeMap.PlanAt(map, frame, Section(plan, 2).PlanStart)!.Value;
+        Assert.Equal(Section(plan, 2).PlanStart + 2, later, 6);
+        Assert.Null(TimecodeMap.PlanAt(map, 5)); // before anything this plan counts
+    }
+
+    [Fact]
+    public void Keeping_on_counting_after_a_jump_does_not_relocate()
+    {
+        var plan = Plan("V1 C1 C1 V2");
+        var map = TimecodeMap.Build(plan, TimecodeRate.Fps30, TimecodeFollows.AsWritten, TimecodeTempoMode.FollowTempo, Start, relocateOnJump: false);
+        Assert.Single(map);
+        Assert.False(map[0].Locate);
+    }
 }

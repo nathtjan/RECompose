@@ -520,13 +520,22 @@ public sealed class ControlsViewModel : ObservableObject
     /// <summary>A MIDI message from the engine.</summary>
     public void Midi(MidiMessage message)
     {
+        if (message.Kind == ControlKind.Mmc)
+        {
+            _main.HandleMmc(message); // a desk's transport, never a binding
+            return;
+        }
+
         if (_learning is { } row)
         {
             LearnFrom(row, message);
             return;
         }
 
-        foreach (var e in _router.Midi(message, Now))
+        var events = _router.Midi(message, Now).ToList();
+        if (events.Count == 0 && message.Kind == ControlKind.ProgramChange)
+            _main.ProgramChange(message.Number);
+        foreach (var e in events)
         {
             if (e.Action is not (ControlAction.Fader or ControlAction.PadKey) || e is { Action: ControlAction.PadKey, Value: > 0 })
             {

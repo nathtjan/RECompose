@@ -143,4 +143,68 @@ public sealed partial class MainViewModel
         _ = OpenTimecodeAsync(engine);
         PlanSend = SendPlanAsync(IsPlaying ? null : _planPosition);
     }
+
+    // ---- MIDI Machine Control and program change ------------------------------------------------------
+
+    /// <summary>A desk or a DAW's transport. The same idempotent commands as a binding's, ignored unless MMC is on in Settings › MIDI.</summary>
+    internal void HandleMmc(MidiMessage message)
+    {
+        var midi = MidiControlNow;
+        if (!Mmc.IsForUs(message, midi.AcceptMmc, midi.MmcDeviceId) || Mmc.CommandOf(message) is not { } command)
+            return;
+        AppLog.Write("Controls", $"MMC: {command}");
+        _ = command switch
+        {
+            MmcCommand.Play => TransportAsync(TransportCommand.Play),
+            MmcCommand.Pause => TransportAsync(TransportCommand.Pause),
+            MmcCommand.Stop => StopFromDeskAsync(),
+            _ => LocateFromDeskAsync(message),
+        };
+    }
+
+    private Task StopFromDeskAsync()
+    {
+        if (!IsServiceLock)
+            return TransportAsync(TransportCommand.Stop);
+        ShowToast("Stop needs a held press in Service lock.");
+        return Task.CompletedTask;
+    }
+
+    /// <summary>A locate to a timecode: the first place at or after the playhead where the map reaches it.</summary>
+    private async Task LocateFromDeskAsync(MidiMessage message)
+    {
+        if (_song is not { } song || IsServiceLock)
+            return;
+        var effective = TimecodeOverrides.Resolve(TimecodeNow, song.Model.Timecode, song.Entry?.Timecode);
+        if (Mmc.LocateFrames(message, effective.Rate) is not { } frames)
+            return;
+        var (pieces, _) = TimecodeFor(song.Plan, song.Model, song.Entry);
+        if (pieces is not null && TimecodeMap.PlanAt(pieces, frames, _planPosition) is { } plan)
+            await SeekPlanAsync(plan);
+    }
+
+    /// <summary>A program change nothing is bound to picks a song of the service or a variant, as Settings › MIDI says (the first is 0).</summary>
+    internal void ProgramChange(int program)
+    {
+        switch (MidiControlNow.ProgramChange)
+        {
+            case ProgramChangeTarget.Song when LoadedService?.Entries.ElementAtOrDefault(program) is { } entry:
+                if (IsServiceLock && IsPlaying)
+                    ShowToast("Changing song needs a held press in Service lock.");
+                else
+                    _ = LoadEntryAsync(entry.Id);
+                break;
+            case ProgramChangeTarget.Variant when _song is { } song:
+                var variant = program == 0 ? null : song.Model.Arrangements.ElementAtOrDefault(program - 1);
+                if (program == 0 || variant is not null)
+                {
+                    if (song.Entry is { } entry)
+                        SetEntryArrangement(entry.Id, variant is null ? ArrangementChoice.AsWritten : ArrangementChoice.OfVariant(variant.Id), variant?.Name);
+                    else
+                        SelectVariant(variant?.Id);
+                }
+
+                break;
+        }
+    }
 }

@@ -234,6 +234,48 @@ public sealed class LiveControlTests : IDisposable
     }
 
     [Fact]
+    public async Task MMC_from_a_desk_plays_and_stops_only_when_it_is_on_and_a_program_change_picks_a_variant()
+    {
+        var (vm, _) = await StartAsync("V1 C1 V2");
+        try
+        {
+            var play = new MidiMessage(ControlKind.Mmc, 1, 0x02, 0);
+            vm.Controls.Midi(play); // MMC is off by default
+            await RenderAsync(vm, 0.1);
+            Assert.Equal(RECompose.Engine.TransportState.Stopped, vm.State);
+
+            vm.UpdateSettings(s => s with { MidiControl = new Core.Timecode.MidiControlSettings { AcceptMmc = true, MmcDeviceId = 3, ProgramChange = Core.Timecode.ProgramChangeTarget.Variant } });
+            vm.Controls.Midi(play); // device 1 is not device 3
+            await RenderAsync(vm, 0.1);
+            Assert.Equal(RECompose.Engine.TransportState.Stopped, vm.State);
+
+            vm.Controls.Midi(new MidiMessage(ControlKind.Mmc, 3, 0x02, 0));
+            vm.Controls.Midi(new MidiMessage(ControlKind.Mmc, Mmc.AllCall, 0x02, 0)); // a second play changes nothing
+            await RenderAsync(vm, 0.5);
+            await Eventually(() => vm.State == RECompose.Engine.TransportState.Playing);
+
+            vm.Controls.Midi(new MidiMessage(ControlKind.Mmc, 3, 0x09, 0));
+            await RenderAsync(vm, 0.1);
+            await Eventually(() => vm.State == RECompose.Engine.TransportState.Paused);
+
+            vm.Controls.Midi(new MidiMessage(ControlKind.Mmc, 3, 0x01, 0));
+            await RenderAsync(vm, 0.2);
+            await Eventually(() => vm.State == RECompose.Engine.TransportState.Stopped);
+
+            // Program 0 is the song as written, program 1 its first variant.
+            Assert.Equal("arr", vm.Song!.ActiveVariantId);
+            vm.Controls.Midi(new MidiMessage(ControlKind.ProgramChange, 1, 0, 0));
+            Assert.True(vm.Song.IsAsWritten);
+            vm.Controls.Midi(new MidiMessage(ControlKind.ProgramChange, 1, 1, 0));
+            Assert.Equal("arr", vm.Song.ActiveVariantId);
+        }
+        finally
+        {
+            await vm.DisposeAsync();
+        }
+    }
+
+    [Fact]
     public async Task MIDI_transport_actions_do_nothing_when_the_transport_is_already_there()
     {
         var (vm, _) = await StartAsync();

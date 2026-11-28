@@ -86,6 +86,25 @@ public static class TimecodeMap
         return null;
     }
 
+    /// <summary>The first plan second at or after <paramref name="notBeforePlanSec"/> where the counter reaches <paramref name="frame"/> (a locate from a desk); null when the plan never does.</summary>
+    public static double? PlanAt(IReadOnlyList<TimecodePiece> pieces, double frame, double notBeforePlanSec = 0)
+    {
+        double? first = null;
+        foreach (var piece in pieces)
+        {
+            if (piece.FramesPerPlanSec <= 0)
+                continue;
+            var plan = piece.PlanStart + (frame - piece.StartFrame) / piece.FramesPerPlanSec;
+            if (plan < piece.PlanStart - 1e-9 || plan > piece.PlanEnd + 1e-9)
+                continue;
+            first ??= plan;
+            if (plan >= notBeforePlanSec - 1e-9)
+                return plan;
+        }
+
+        return first;
+    }
+
     /// <summary>
     /// Where each song of a service starts: its own offset when it has one, else one spacing after the previous song's start
     /// (each from its own start) or right after the previous song's length (continuous).

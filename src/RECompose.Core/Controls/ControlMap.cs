@@ -74,6 +74,9 @@ public enum ControlKind
     Note,
     ControlChange,
     ProgramChange,
+
+    /// <summary>MIDI Machine Control: <see cref="MidiMessage.Channel"/> is the device id, Number the command, Value a locate's time.</summary>
+    Mmc,
 }
 
 /// <summary>A MIDI message the engine received (protocol 9). Channel 1–16.</summary>

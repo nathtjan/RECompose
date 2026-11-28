@@ -608,6 +608,20 @@ void Engine::handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessag
         pushMidi ("cc", m.getChannel(), m.getControllerNumber(), m.getControllerValue());
     else if (m.isProgramChange())
         pushMidi ("pc", m.getChannel(), m.getProgramChangeNumber(), 0);
+    else if (m.isSysEx())
+    {
+        // MIDI Machine Control (protocol 20): F0 7F <device> 06 <command> ... F7. The app decides whether it listens.
+        // `channel` is the device id, `number` the command; a locate carries its time as hours, minutes, seconds, frames.
+        const auto* d = m.getSysExData();
+        const int n = m.getSysExDataSize();
+        if (n >= 4 && d[0] == 0x7F && d[2] == 0x06)
+        {
+            int value = 0;
+            if (d[3] == 0x44 && n >= 11 && d[4] == 0x06 && d[5] == 0x01)
+                value = ((d[6] & 0x1f) << 24) | (d[7] << 16) | (d[8] << 8) | d[9];
+            pushMidi ("mmc", d[1], d[3], value);
+        }
+    }
 }
 
 juce::var Engine::setDevice (const juce::var& message)

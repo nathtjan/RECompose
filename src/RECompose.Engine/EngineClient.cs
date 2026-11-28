@@ -843,6 +843,7 @@ public sealed class EngineClient : IAsyncDisposable
                     "note" => RECompose.Core.Controls.ControlKind.Note,
                     "cc" => RECompose.Core.Controls.ControlKind.ControlChange,
                     "pc" => RECompose.Core.Controls.ControlKind.ProgramChange,
+                    "mmc" => RECompose.Core.Controls.ControlKind.Mmc,
                     _ => RECompose.Core.Controls.ControlKind.Key,
                 };
                 if (kind != RECompose.Core.Controls.ControlKind.Key)
