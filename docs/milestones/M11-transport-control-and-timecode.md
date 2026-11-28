@@ -17,6 +17,10 @@
 7. **MMC in is off by default** and, when on, maps to the same idempotent actions (Play, Stop, Pause, Locate to a song bar) with a device ID filter.
 8. **One protocol bump, 19 → 20,** for everything in this milestone: `timecode` on `setPlan`, the `timecode` generated track, `setTimecode` (output, rate, level, MTC on or off), `setMidiClock`, and the `timecode` snapshot field. `hello` and `shutdown` do not change.
 9. **The settings come from the settings design agreed with the product owner** (below). Every setting has a default that keeps today's behaviour, except Stop fading the pad.
+10. **ProPresenter is the reference reader.** Lyrics synced to the recording are the main reason to send timecode, so source time is the default: a timecode means a place in the recording, a vamp or repeat brings its slides back, a skip or a reordered arrangement brings the right ones. The behaviours below were chosen for it and are tested against it (demo step 11).
+11. **At a changed tempo (live tempo, practice tempo, a service entry's tempo) source timecode runs at the changed speed** by default, so a slide stays on its line. Readers expect timecode at a fixed speed, so a setting offers the other way: normal speed, relocated to the source position at each section boundary (a small jump per section). If testing shows ProPresenter rejects slow or fast timecode, the default changes to relocating.
+12. **Backward jumps are full relocates.** Each vamp or repeat pass, and a jump back, sends a full-frame MTC message and a clean LTC break at the new time, so a reader that chases treats it as a locate. Whether ProPresenter fires a cue again after timecode goes back over it is not known yet; demo step 11 checks it before WP7 is done.
+13. **On a song change timecode switches at the incoming song's start.** In a crossfade or segue both songs sound; timecode keeps the outgoing song's until the plan reaches the first item of the incoming one, then locates to that song's offset. Pads and count-ins before a song's first item use the pre-roll.
 
 ## Settings
 
@@ -26,7 +30,7 @@
 
 **Settings › MIDI:** accept MMC (Off · On, device ID or all); program change selects (Nothing · Song in service · Arrangement variant); controller feedback states per binding (playing, pending, holding); MIDI clock out (Off · port); Song Position Pointer with clock (On).
 
-**Settings › Timecode (new tab):** LTC out (Off · output channel) and level (−30…0 dBFS, −12); MTC out (Off · port); frame rate (24 · 25 · 29.97 DF · 29.97 ND · 30; 30); timecode follows (As written · As heard; As written); service timing (Each song from its own start · Continuous); service start (01:00:00:00); song spacing (one hour · custom); pre-roll (0–10 s, 2 s); while paused or holding (Stops · Last frame repeats · Keeps running; Stops); on a jump (Jumps · Keeps running); show in Perform (On).
+**Settings › Timecode (new tab):** LTC out (Off · output channel) and level (−30…0 dBFS, −12); MTC out (Off · port); frame rate (24 · 25 · 29.97 DF · 29.97 ND · 30; 30); timecode follows (As written · As heard; As written); service timing (Each song from its own start · Continuous); service start (01:00:00:00); song spacing (one hour · custom); pre-roll (0–10 s, 2 s); while paused or holding (Stops · Last frame repeats · Keeps running; Stops); on a jump (Jumps · Keeps running); at a changed tempo (Speed follows the tempo · Normal speed, relocated each section; Speed follows the tempo); show in Perform (On).
 
 **Per song and per service entry:** timecode offset (a timecode, or Use service timing), timecode follows, frame rate, pad on pause and stop (each Global by default).
 
@@ -44,8 +48,9 @@ On the product owner's PC with the milestone 4 service, a MIDI controller and a 
 8. Pause: LTC stops (or repeats its last frame, or keeps running, per the setting). Jump to a later section: the reader follows within one frame.
 9. MIDI clock to a DAW follows a tempo change from KEY/TEMPO; MMC Play and Stop from the DAW drive RECompose when MMC is on and are ignored when it is off.
 10. Unplug the audio device mid-song: the silent clock keeps MTC running; the fallback device carries on LTC at the right frame.
+11. With ProPresenter reading LTC and a playlist with slides on timecode for two songs: the slides follow the music; vamp the chorus and its slides come back on every pass; skip a section and the slides skip with it; set the tempo to 90 % and the slides still land on their lines (then the same with *Normal speed, relocated each section*); crossfade into the second song and its first slide comes with its first line.
 
-CI covers: idempotent commands, the pause and stop rules for every source, the override order, the timecode map in both modes (holds, vamps, jumps, pauses, drop-frame), LTC decoded from an offline render to the frame, MTC quarter-frame sequences and full frames on locate, MIDI clock spacing against the tempo map, MMC parsing.
+CI covers: idempotent commands, the pause and stop rules for every source, the override order, the timecode map in both modes (holds, vamps, jumps, pauses, drop-frame, tempo changes in both tempo modes, the switch at a crossfade or segue), LTC decoded from an offline render to the frame, MTC quarter-frame sequences and full frames on locate, MIDI clock spacing against the tempo map, MMC parsing.
 
 ## Scope
 
@@ -92,12 +97,12 @@ SettingsMigration  2 → 3                                                      
 | # | Package | Size | Exit |
 |---|---|---|---|
 | WP1 | Core: `TransportRules`, idempotent transport actions in `ControlAction`, override order, Stop target | S | Unit tests for every source and override |
-| WP2 | Core: `TimecodeMap` (both modes, pre-roll, holds, vamps, jumps, pauses, offsets, service timing, every frame rate incl. drop-frame) and `MidiClockPlan` | M | Unit tests with known timecodes at known plan seconds; drop-frame at the 10-minute boundaries |
+| WP2 | Core: `TimecodeMap` (both modes, pre-roll, holds, vamps, jumps, pauses, offsets, service timing, every frame rate incl. drop-frame, tempo in both tempo modes, song changes) and `MidiClockPlan` | M | Unit tests with known timecodes at known plan seconds; drop-frame at the 10-minute boundaries |
 | WP3 | Core: settings, song and service fields, schema 3 and migration | S | Round-trip and migration tests on version 2 files |
 | WP4 | App: transport commands from every source, pad fades on pause, stop and resume, Service lock allow list, tap or long press per binding | M | Presentation tests; demo steps 1–3, 5 |
 | WP5 | App: Repeat ×N, Skip next section, Jump to ending, timing per binding, program change selects, feedback states | M | Presentation tests; demo step 4 |
 | WP6 | Engine: protocol 20, LTC track, MTC and clock on the MIDI thread, snapshot field, through the silent clock and failover | L | C++ tests: LTC decoded from an offline render to the frame, MTC sequences, clock spacing, jump and pause behaviour |
-| WP7 | App: timecode and clock wiring, Settings › Timecode, song and entry fields, Perform readout, log lines | M | Presentation and headless window tests; demo steps 6–8 |
+| WP7 | App: timecode and clock wiring, Settings › Timecode, song and entry fields, Perform readout, log lines | M | Presentation and headless window tests; demo steps 6–8 and 11 (ProPresenter, by hand) |
 | WP8 | MMC in: parser in Core, routing to the same actions, device ID filter | S | Unit tests on SysEx samples; demo step 9 |
 | WP9 | Docs, test guide, CI | S | `docs/engine-protocol.md` (protocol 20), user README section, M11 test guide; green on all three platforms |
 
@@ -111,6 +116,8 @@ Suggested order: WP1–3 (pure), WP4 and WP5 (usable on the next release without
 | *As written* (the default) fires the cues inside a vamped or repeated section again on every pass, and a jump makes the timecode jump | The setting explains it in one line; *as heard* is one switch away, per song; the desk test before WP7 covers repeated cues |
 | LTC bleeding into the FOH mix | Off by default; the output channel is chosen explicitly and is never the main pair by default; the level defaults to −12 dBFS |
 | MTC jitter from the MIDI thread | Quarter-frames are scheduled by frame from the audio thread; the CI test measures spacing; macOS and Windows timing checked by hand |
+| ProPresenter does not fire a cue again when timecode goes back over it, so a vamped chorus shows its slides once | Found in demo step 11 before WP7 is done; the fallback is to send a short stop and a locate before each pass, and if that fails, document that repeats need *as heard* for that song |
+| ProPresenter or a desk rejects timecode at a changed speed | *Normal speed, relocated each section* is one setting away; the default changes if the test fails |
 | Drop-frame mistakes | One implementation in Core with tests at every 10-minute boundary; the engine never counts frames itself |
 | Schema 3 breaks older files | Migration from 2 with tests; older versions must refuse a version 3 file with a clear message instead of dropping the new fields (check what they do today in WP3) |
 
