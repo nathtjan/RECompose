@@ -131,6 +131,8 @@ public static class AssistantPrompt
             ("type", Enum("The transition.", "stop", "segue", "crossfade", "pad", "carryOver")),
             ("gapBeats", Int("Segue: beats of silence, 0–8.")), ("seconds", Int("Crossfade length, 1–30 s.")),
             ("padKey", Str("Pad key; the next song's key when left out.")), ("click", Bool("Pad: click during the transition."))), ["entry", "type"], true),
+        new("suggest_transition", "The transition that fits the keys and tempos after an entry and into the next. Only a suggestion: set it with set_transition if the user wants it.",
+            Props(("entry", Entry)), ["entry"], false),
         new("add_entry", "Adds a library song to the current service.", Props(("songId", SongId), ("position", Int("Entry number it becomes; the end when left out."))), ["songId"], true),
         new("remove_entry", "Removes an entry from the current service.", Props(("entry", Entry)), ["entry"], true),
         new("move_entry", "Moves an entry to another position.", Props(("from", Entry), ("to", Int("The entry number it becomes."))), ["from", "to"], true),

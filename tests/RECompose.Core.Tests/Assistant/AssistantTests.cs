@@ -176,9 +176,9 @@ public class AssistantTests
     [Fact]
     public void AS30_every_tool_has_a_schema_and_reads_do_not_mutate()
     {
-        Assert.Equal(21, AssistantPrompt.Tools.Count);
+        Assert.Equal(22, AssistantPrompt.Tools.Count);
         Assert.All(AssistantPrompt.Tools, t => Assert.All(t.Required, r => Assert.True(t.Properties.ContainsKey(r), $"{t.Name}.{r}")));
-        Assert.Equal(["search_library", "get_song", "get_service", "run_service_check"], AssistantPrompt.Tools.Where(t => !t.Mutates).Select(t => t.Name));
+        Assert.Equal(["search_library", "get_song", "get_service", "suggest_transition", "run_service_check"], AssistantPrompt.Tools.Where(t => !t.Mutates).Select(t => t.Name));
         Assert.DoesNotContain(AssistantPrompt.Tools, t => t.Name.Contains("play", StringComparison.Ordinal) || t.Name.Contains("jump", StringComparison.Ordinal));
     }
 

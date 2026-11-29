@@ -13,7 +13,10 @@ namespace RECompose.Presentation.Services;
 public sealed record ClickResult(ClickAnalysis Analysis, string LogLine);
 
 /// <summary>What smart analysis heard (M12); a null part didn't run or found nothing.</summary>
-public sealed record SmartResult(KeyAnalysis? Key, TempoAnalysis? Tempo, LoudnessAnalysis? Loudness, IReadOnlyList<string> Problems);
+public sealed record SmartResult(KeyAnalysis? Key, TempoAnalysis? Tempo, LoudnessAnalysis? Loudness, IReadOnlyList<string> Problems)
+{
+    public TrimResult? Trim { get; init; }
+}
 
 /// <summary>
 /// The background analysis of milestone 2 (SL-54): click analysis and guide transcription,
@@ -142,7 +145,18 @@ public sealed class AnalysisService(DataStore store, IAnalysisTools tools, Speec
     public static bool SmartRuns(Song song, AnalysisSettings? settings) =>
         AnalysisPolicy.Runs(settings, song, AnalysisFeature.Key)
         || (AnalysisPolicy.Runs(settings, song, AnalysisFeature.Tempo) && ClickTrack(song) is null && AnalysisPolicy.TempoField(song) != FieldSource.Click)
-        || AnalysisPolicy.Runs(settings, song, AnalysisFeature.Loudness);
+        || AnalysisPolicy.Runs(settings, song, AnalysisFeature.Loudness)
+        || AnalysisPolicy.Runs(settings, song, AnalysisFeature.Trim);
+
+    /// <summary>The silence at the start and end, from every track's peaks; null when there is none to speak of.</summary>
+    public TrimResult? FindTrim(Song song)
+    {
+        var peaks = song.Tracks.Where(t => !t.Hidden)
+            .Select(t => PeaksFile.Load(store.PeaksPath(song.Id, t.Id)))
+            .OfType<PeaksFile>()
+            .ToList();
+        return Trim.Find(peaks, song.Grid, song.DurationSec);
+    }
 
     /// <summary>
     /// Milestone 12: key, tempo and loudness from the audio, each only when the policy lets it run. Key uses the music
@@ -152,11 +166,15 @@ public sealed class AnalysisService(DataStore store, IAnalysisTools tools, Speec
     public async Task<SmartResult> SmartAsync(Song song, AnalysisSettings? settings, CancellationToken ct = default)
     {
         if (tools is not ISmartAnalysisTools smart)
-            return new SmartResult(null, null, null, ["Smart analysis needs the audio engine."]);
+            return new SmartResult(null, null, null, ["Smart analysis needs the audio engine."])
+            {
+                Trim = AnalysisPolicy.Runs(settings, song, AnalysisFeature.Trim) ? FindTrim(song) : null,
+            };
 
+        var trim = AnalysisPolicy.Runs(settings, song, AnalysisFeature.Trim) ? FindTrim(song) : null;
         var music = song.Tracks.Where(t => t.Role == TrackRole.Music && !t.Hidden && File.Exists(t.File)).ToList();
         if (music.Count == 0)
-            return new SmartResult(null, null, null, []);
+            return new SmartResult(null, null, null, []) { Trim = trim };
         var problems = new List<string>();
         bool IsDrums(Track t) => t.Group is TrackGroups.Drums or TrackGroups.Percussion;
 
@@ -214,7 +232,7 @@ public sealed class AnalysisService(DataStore store, IAnalysisTools tools, Speec
                 loudness = new LoudnessAnalysis(measured.IntegratedLufs, measured.TruePeakDb);
         }
 
-        return new SmartResult(key, tempo, loudness, problems);
+        return new SmartResult(key, tempo, loudness, problems) { Trim = trim };
     }
 
     /// <summary>SEC-14…17 on the song's transcript.</summary>

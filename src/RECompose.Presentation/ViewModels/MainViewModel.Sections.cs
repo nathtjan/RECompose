@@ -374,7 +374,7 @@ public sealed partial class MainViewModel
         else if (redetect)
         {
             var oldInfos = _song.Sections;
-            var newInfos = SectionList.Describe(sections, _song.Grid, _song.DurationSec);
+            var newInfos = SectionList.Describe(sections, _song.Grid, _song.PlayedDurationSec);
             remap = v => ArrangementEdit.RemapAfterRedetect(v, oldInfos, newInfos);
         }
 

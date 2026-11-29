@@ -131,6 +131,12 @@ public sealed record Song
     public double? StartSec { get; init; }
     public double? EndSec { get; init; }
 
+    /// <summary>The silence trim heard at the start and end (M12), shown as a suggestion until applied.</summary>
+    public global::RECompose.Core.Analysis.TrimResult? TrimAnalysis { get; init; }
+
+    /// <summary>How long the song plays: the file, or less when its end is trimmed.</summary>
+    public double PlayedDuration() => EndSec is { } end && end > 0 && end < DurationSec ? end : DurationSec;
+
     /// <summary>The MD turned on key changes for this song: the SECTIONS table shows a KEY column (M12). Off by default.</summary>
     public bool KeyChanges { get; init; }
 
@@ -252,14 +258,36 @@ public sealed record SongSummary
     public string MetaLine { get; init; } = string.Empty;
     public string? AudioHash { get; init; }
 
-    public static SongSummary From(Song song) => new()
+    /// <summary>The smart analysis features with a suggestion waiting in the SONG tab (M12); the row shows a dot for those switched on.</summary>
+    public List<global::RECompose.Core.Analysis.AnalysisFeature>? Suggestions { get; init; }
+
+    public static SongSummary From(Song song)
     {
-        Id = song.Id,
-        Title = song.Title,
-        Artist = song.Artist,
-        MetaLine = song.MetaLine,
-        AudioHash = song.AudioHash,
-    };
+        var all = new global::RECompose.Core.Analysis.AnalysisSettings
+        {
+            Key = global::RECompose.Core.Analysis.AnalysisMode.Suggest,
+            Tempo = global::RECompose.Core.Analysis.AnalysisMode.Suggest,
+            Trim = global::RECompose.Core.Analysis.AnalysisMode.Suggest,
+        };
+        var pending = global::RECompose.Core.Analysis.AnalysisText.Summary(song, all);
+        var suggestions = new List<global::RECompose.Core.Analysis.AnalysisFeature>();
+        if (pending.KeyToUse is not null)
+            suggestions.Add(global::RECompose.Core.Analysis.AnalysisFeature.Key);
+        if (pending.TempoToUse is not null)
+            suggestions.Add(global::RECompose.Core.Analysis.AnalysisFeature.Tempo);
+        if (pending.TrimToUse is not null)
+            suggestions.Add(global::RECompose.Core.Analysis.AnalysisFeature.Trim);
+
+        return new()
+        {
+            Id = song.Id,
+            Title = song.Title,
+            Artist = song.Artist,
+            MetaLine = song.MetaLine,
+            AudioHash = song.AudioHash,
+            Suggestions = suggestions.Count == 0 ? null : suggestions,
+        };
+    }
 }
 
 /// <summary>library.json (DM-90).</summary>

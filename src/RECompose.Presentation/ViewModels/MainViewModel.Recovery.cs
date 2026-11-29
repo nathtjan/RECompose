@@ -172,7 +172,7 @@ public sealed partial class MainViewModel
 
     private SongPlan RebuildJournalPlan(Journal journal, RECompose.Core.Library.Song model)
     {
-        var sections = RECompose.Core.Sections.SectionList.Describe(model.Sections, model.Grid, model.DurationSec);
+        var sections = RECompose.Core.Sections.SectionList.Describe(model.Sections, model.Grid, model.PlayedDuration());
         return journal.ToPlan(model.Grid, sections, model.DurationSec);
     }
 

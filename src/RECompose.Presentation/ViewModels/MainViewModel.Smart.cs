@@ -17,18 +17,25 @@ public sealed partial class MainViewModel
 
     public RelayCommand AcceptKeyCommand => _acceptKey ??= new RelayCommand(AcceptKey, () => _song?.CanUseKey == true);
     public RelayCommand AcceptTempoCommand => _acceptTempo ??= new RelayCommand(AcceptTempo, () => _song?.CanUseTempo == true);
+    public RelayCommand AcceptTrimCommand => _acceptTrim ??= new RelayCommand(AcceptTrim, () => _song?.CanTrim == true);
     public RelayCommand ClearDetectedCommand => _clearDetected ??= new RelayCommand(ClearDetected, () => _song?.CanClearDetected == true);
     public RelayCommand ReanalyseSmartCommand => _reanalyseSmart ??= new RelayCommand(() => _song is { } s ? SmartAnalyseAsync(s.Id, byHand: true) : Task.CompletedTask, () => _song is not null);
 
-    private RelayCommand? _acceptKey, _acceptTempo, _clearDetected, _reanalyseSmart;
+    private RelayCommand? _acceptKey, _acceptTempo, _acceptTrim, _clearDetected, _reanalyseSmart;
 
-    /// <summary>Settings › Analysis changed: saved, and the loaded song's suggestions follow at once.</summary>
+    /// <summary>Settings › Analysis changed: saved, and the loaded song's suggestions and the library's dots follow at once.</summary>
     internal void SetAnalysisSettings(AnalysisSettings settings)
     {
         UpdateSettings(s => s with { Analysis = settings });
         _song?.RefreshAnalysis();
+        Sections.Refresh();
+        foreach (var item in _allSongs)
+            item.RefreshSuggestion();
         RaiseAnalysisCommands();
     }
+
+    /// <summary>A library row whose suggestion dot follows Settings › Analysis.</summary>
+    private SongItemViewModel NewSongItem(SongSummary summary) => new(summary) { AnalysisSettings = () => _settings.Analysis };
 
     /// <summary>Settings › Analysis "Re-analyse songs": every library song the switches let run, one after another.</summary>
     internal async Task ReanalyseAllSmartAsync()
@@ -69,7 +76,7 @@ public sealed partial class MainViewModel
             return;
 
         // The song may have changed while the job ran (a key typed by hand): merge against the newest copy.
-        var (stored, applied, lines) = AnalysisPolicy.Merge(song, settings, result.Key, result.Tempo, result.Loudness);
+        var (stored, applied, lines) = AnalysisPolicy.Merge(song, settings, result.Key, result.Tempo, result.Loudness, result.Trim);
         UpdateSong(songId, _ => stored);
 
         var heard = AnalysisText.Summary(stored, settings).Line;
@@ -105,6 +112,14 @@ public sealed partial class MainViewModel
         AfterAnalysisEdit($"{bpm} BPM from the audio");
     }
 
+    private void AcceptTrim()
+    {
+        if (_song?.Model is not { } song || _song.AnalysisSummary.TrimToUse is not { } trim)
+            return;
+        Commit("trimmed the silence", AnalysisPolicy.AcceptTrim(song, trim), []);
+        AfterAnalysisEdit(AnalysisPolicy.TrimText(trim, "Trimmed", song.DurationSec));
+    }
+
     private void ClearDetected()
     {
         if (_song?.Model is not { } song || !AnalysisPolicy.HasDetected(song))
@@ -123,6 +138,14 @@ public sealed partial class MainViewModel
         _song.RefreshAnalysis();
         RaiseAnalysisCommands();
     }
+
+    /// <summary>The transition that fits two entries, when transition suggestions may run for both songs.</summary>
+    internal Core.Analysis.TransitionHint? TransitionHintFor(Song? song, Core.Services.ServiceEntry entry, Song? next, Core.Services.ServiceEntry? nextEntry) =>
+        song is null || next is null || nextEntry is null
+        || !AnalysisPolicy.Runs(_settings.Analysis, song, AnalysisFeature.Transitions)
+        || !AnalysisPolicy.Runs(_settings.Analysis, next, AnalysisFeature.Transitions)
+            ? null
+            : Core.Analysis.TransitionHints.Suggest(song, entry, next, nextEntry);
 
     /// <summary>
     /// Key changes for this song (the SECTIONS KEY column). Off by default; turning it off puts every section back in
@@ -150,7 +173,7 @@ public sealed partial class MainViewModel
 
     private void RaiseAnalysisCommands()
     {
-        foreach (var c in new[] { AcceptKeyCommand, AcceptTempoCommand, ClearDetectedCommand, ReanalyseSmartCommand })
+        foreach (var c in new[] { AcceptKeyCommand, AcceptTempoCommand, AcceptTrimCommand, ClearDetectedCommand, ReanalyseSmartCommand })
             c.Refresh();
     }
 }

@@ -171,7 +171,7 @@ public sealed partial class MainViewModel
                 index.Songs.RemoveAll(s => s.Id == song.Id);
                 index.Songs.Add(SongSummary.From(song));
                 if (_allSongs.All(s => s.Id != song.Id))
-                    _allSongs.Add(new SongItemViewModel(SongSummary.From(song)));
+                    _allSongs.Add(NewSongItem(SongSummary.From(song)));
             }
 
             _store.SaveLibrary(index);

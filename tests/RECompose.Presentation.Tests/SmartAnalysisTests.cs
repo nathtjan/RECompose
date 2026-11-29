@@ -104,6 +104,13 @@ public sealed class SmartAnalysisTests : IDisposable
         Assert.Equal(1, _tools.Chromas);
         Assert.Equal(1, _tools.Envelopes);
         Assert.Equal(0, _tools.Loudnesses); // loudness matching is off by default
+        Assert.True(vm.Songs[0].HasSuggestion); // the library row's dot
+
+        vm.SetAnalysisSettings(new AnalysisSettings { Key = AnalysisMode.Off, Tempo = AnalysisMode.Off });
+        Assert.False(vm.Songs[0].HasSuggestion);
+        Assert.False(song.HasAnalysisLine);
+        vm.SetAnalysisSettings(new AnalysisSettings());
+        Assert.True(vm.Songs[0].HasSuggestion);
 
         vm.AcceptKeyCommand.Execute(null);
         Assert.Equal("E", song.Model.OriginalKey);
@@ -114,6 +121,7 @@ public sealed class SmartAnalysisTests : IDisposable
         vm.AcceptTempoCommand.Execute(null);
         Assert.Equal(74, song.Model.Bpm, 1);
         Assert.Equal(TempoSource.Detected, song.Model.TempoSource);
+        Assert.False(vm.Songs[0].HasSuggestion); // nothing left to accept
         Assert.StartsWith("E · 74 BPM · 4/4", vm.Songs[0].MetaLine, StringComparison.Ordinal);
 
         vm.UndoCommand.Execute(null);

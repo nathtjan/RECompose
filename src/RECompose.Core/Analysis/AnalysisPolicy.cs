@@ -163,9 +163,11 @@ public static class AnalysisPolicy
     /// result. <c>Lines</c> say what was applied, for the toast and the log.
     /// </summary>
     public static (Song Stored, Song Applied, List<string> Lines) Merge(Song song, AnalysisSettings? settings,
-        KeyAnalysis? key, TempoAnalysis? tempo, LoudnessAnalysis? loudness)
+        KeyAnalysis? key, TempoAnalysis? tempo, LoudnessAnalysis? loudness, TrimResult? trim = null)
     {
         var stored = song;
+        if (Runs(settings, song, AnalysisFeature.Trim) && trim != song.TrimAnalysis)
+            stored = stored with { TrimAnalysis = trim }; // unchanged stays the same instance: nothing to save or rebuild
         if (key is not null && Runs(settings, song, AnalysisFeature.Key))
             stored = stored with { KeyAnalysis = key with { ReplacedKey = song.KeyAnalysis?.ReplacedKey } };
         if (tempo is not null && Runs(settings, song, AnalysisFeature.Tempo))
@@ -196,7 +198,31 @@ public static class AnalysisPolicy
             applied = applied with { LoudnessOffsetDb = offset };
             lines.Add($"Level {AnalysisText.Db(offset)} to match {(settings ?? new()).LoudnessTargetLufs:0} LUFS".Replace("-", "−", StringComparison.Ordinal));
         }
+        if (trim is not null
+            && Decide(settings, song, AnalysisFeature.Trim, song.StartSec is null && song.EndSec is null ? FieldSource.Unknown : FieldSource.Detected) == AnalysisDecision.Apply
+            && (trim.StartSec != song.StartSec || trim.EndSec != song.EndSec))
+        {
+            applied = AcceptTrim(applied, trim);
+            lines.Add(TrimText(trim, "Trimmed", song.DurationSec));
+        }
         return (stored, applied, lines);
+    }
+
+    /// <summary>The song starting and ending where the trim says.</summary>
+    public static Song AcceptTrim(Song song, TrimResult trim) =>
+        song with { StartSec = trim.StartSec, EndSec = trim.EndSec, UpdatedAt = DateTimeOffset.UtcNow };
+
+    /// <summary>"Trimmed 4.2 s at the start and 6.0 s at the end".</summary>
+    public static string TrimText(TrimResult trim, string verb, double? durationSec = null)
+    {
+        var parts = new List<string>();
+        if (trim.StartSec is { } s)
+            parts.Add($"{s.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} s at the start");
+        if (trim.EndSec is { } e)
+            parts.Add(durationSec is { } d
+                ? $"{(d - e).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} s at the end"
+                : "the silence at the end");
+        return $"{verb} {string.Join(" and ", parts)}";
     }
 
     /// <summary>

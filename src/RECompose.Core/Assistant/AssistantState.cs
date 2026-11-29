@@ -106,14 +106,14 @@ public static class AssistantState
     /// <summary>"1. Intro · 2. Chorus 1 · 3. Chorus 1"; as written when there is no arrangement.</summary>
     private static string Order(Song song, Arrangement? arrangement)
     {
-        var sections = SectionList.Describe(song.Sections, song.Grid, song.DurationSec);
+        var sections = SectionList.Describe(song.Sections, song.Grid, song.PlayedDuration());
         arrangement ??= new Arrangement { Id = "w", Name = "w", Entries = sections.Select(s => ArrangementEntry.ForSection(s.Id)).ToList() };
         return ArrangementSummary.Labels(arrangement, sections);
     }
 
     public static JsonObject SongNode(Song song, MidiOutSettings midi)
     {
-        var sections = SectionList.Describe(song.Sections, song.Grid, song.DurationSec);
+        var sections = SectionList.Describe(song.Sections, song.Grid, song.PlayedDuration());
         return new JsonObject
         {
             ["id"] = song.Id,

@@ -176,7 +176,7 @@ public static class ServiceCheck
             var resolved = EntryArrangement.Resolve(entry, song);
             if (resolved.Arrangement is not { } arrangement)
                 continue; // as written always plays
-            var sections = SectionList.Describe(song.Sections, song.Grid, song.DurationSec);
+            var sections = SectionList.Describe(song.Sections, song.Grid, song.PlayedDuration());
             foreach (var issue in ArrangementValidator.Validate(arrangement, sections).Where(i => i.Severity != IssueSeverity.Info))
             {
                 if (issue.Severity == IssueSeverity.Error)

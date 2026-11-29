@@ -303,7 +303,8 @@ public sealed partial class MainViewModel
         var song = SongOf(entry.SongId);
         var nextSong = next is null ? null : SongOf(next.SongId);
         var vm = new TransitionViewModel(entry.TransitionAfter, song?.Title ?? "this song", nextSong?.Title ?? "the next song",
-            nextSong is null ? null : ServiceText.EntryKey(nextSong, next!.KeyOffset), nextSong?.Bpm * (next?.TempoFactor ?? 1));
+            nextSong is null ? null : ServiceText.EntryKey(nextSong, next!.KeyOffset), nextSong?.Bpm * (next?.TempoFactor ?? 1),
+            TransitionHintFor(song, entry, nextSong, next));
         if (await _dialogs.EditTransitionAsync(vm))
             SetTransition(entryId, vm.Result);
     }

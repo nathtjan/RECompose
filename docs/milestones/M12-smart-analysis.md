@@ -124,8 +124,9 @@ Suggested order: WP1 first (the switches exist before any feature does), then WP
 - **Tempo maps (WP4, second half)** are not built: the grid is still one tempo per song. The switch exists in the model (Off by default) but is not shown in Settings.
 - **Meter** from the audio is always 4/4; a 3/4 or 6/8 song needs the meter set by hand.
 - **Section keys** are built, but hidden by default: a song in one key shows no KEY column. The SECTIONS tab's *Key changes* switch (per song, off by default) shows it; a section with a key of its own keeps it shown. When the audio hears a change with the column hidden, a hint offers *Show key changes*, and the row then offers *Use A*. The pad follows the section's key through the plan. Turning key changes off puts every section back in the song's key, in one undo step. The key readouts still show the song key, and *Clear detected values* leaves section keys alone, since the MD chose each one.
-- **Trim (WP6)**: `StartSec`/`EndSec` exist and are cleared by *Clear detected values*, but nothing sets them and the plan builder does not use them.
-- **WP7** (`StructureDetect`, track roles from the audio) and **WP8** (transition hints, the Assistant tool, `pitch` and `SingerRange`) are not built; Settings › Analysis shows only key, tempo and loudness until they are.
-- **The library row** shows `Listening for key and tempo…` while the job runs, but no dot for a waiting suggestion.
+- **Trim (WP6)** is built: `Trim` (Core) finds the bar line before the first sound and a second after the last, from the peaks of every track (a count-in is never cut); the plan starts and ends there (`PlanOptions.StartSec`, `Song.PlayedDuration()`). The timeline still draws the whole file.
+- **Transition hints (WP8, first half)** are built: `TransitionHints` (Core) in the transition popover (*Use this*) and the Assistant's `suggest_transition`, which answers that suggestions are off when they are. The setlist chip does not show the hint yet.
+- **WP7** (`StructureDetect`, track roles from the audio) and **singer range** (`pitch`, `SingerRange`) are not built; Settings › Analysis shows only the features that are.
+- **The library row** shows a dot while a suggestion for a feature that is switched on waits in the SONG tab.
 - **Key spelling** follows the fixed spelling of DM-11 (C♯m shows as D♭m); spelling from the key signature needs a change to `Key`.
 - Accuracy on real songs has not been measured yet; *Apply* applies only results not flagged for review, and Suggest stays the default.

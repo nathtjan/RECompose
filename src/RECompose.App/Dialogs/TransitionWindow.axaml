@@ -17,6 +17,12 @@
       <TextBlock Classes="title" Text="{Binding IntoText}" />
     </StackPanel>
 
+    <!-- M12: what fits the keys and tempos either side; only applied when chosen -->
+    <DockPanel IsVisible="{Binding HasHint}">
+      <Button x:Name="UseHintButton" DockPanel.Dock="Right" Content="Use this" Command="{Binding UseHintCommand}" Margin="12,0,0,0" />
+      <TextBlock x:Name="HintText" Classes="meta" Text="{Binding HintText}" TextWrapping="Wrap" VerticalAlignment="Center" />
+    </DockPanel>
+
     <ListBox x:Name="Types" ItemsSource="{Binding Types}" SelectedItem="{Binding Type}" AutomationProperties.Name="Transition type">
       <ListBox.ItemsPanel>
         <ItemsPanelTemplate>

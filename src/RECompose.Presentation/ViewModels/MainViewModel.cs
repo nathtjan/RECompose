@@ -435,7 +435,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     {
         ReadRecovery();
         foreach (var summary in _store.LoadLibrary().Songs.OrderBy(s => s.Title, NaturalComparer.Instance))
-            _allSongs.Add(new SongItemViewModel(summary));
+            _allSongs.Add(NewSongItem(summary));
         RefreshLibrary();
         LoadServices();
         LoadPads();
@@ -699,7 +699,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         {
             _store.SaveSong(song);
             library.Songs.Add(summary);
-            _allSongs.Add(new SongItemViewModel(summary));
+            _allSongs.Add(NewSongItem(summary));
             _allSongs.Sort((a, b) => NaturalComparer.Instance.Compare(a.Title, b.Title));
         }
 
@@ -765,7 +765,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             if (review.TryGetValues(out var bpm, out var key, out var beats, out var unit))
             {
                 var song = _import.CreateSong(scan, review.Title, bpm, key, beats, unit, review.Choices());
-                var item = new SongItemViewModel(SongSummary.From(song));
+                var item = NewSongItem(SongSummary.From(song));
                 _allSongs.Add(item);
                 _allSongs.Sort((a, b) => NaturalComparer.Instance.Compare(a.Title, b.Title));
                 RefreshLibrary();

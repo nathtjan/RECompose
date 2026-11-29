@@ -7,7 +7,7 @@ using RECompose.Core.Timing;
 namespace RECompose.Core.Analysis;
 
 /// <summary>What the SONG tab says about smart analysis, and which suggestions it offers.</summary>
-public sealed record AnalysisSummary(string Line, Key? KeyToUse, TempoAnalysis? TempoToUse)
+public sealed record AnalysisSummary(string Line, Key? KeyToUse, TempoAnalysis? TempoToUse, TrimResult? TrimToUse = null)
 {
     public static readonly AnalysisSummary None = new(string.Empty, null, null);
 }
@@ -72,7 +72,19 @@ public static class AnalysisText
             parts.Add(string.Create(CultureInfo.InvariantCulture, $"Loudness {l.IntegratedLufs:0.0} LUFS")
                       + (song.LoudnessOffsetDb is { } o ? $", {Db(o)} to match" : string.Empty));
 
-        return parts.Count == 0 ? AnalysisSummary.None : new AnalysisSummary(string.Join(" · ", parts), keyToUse, tempoToUse);
+        TrimResult? trimToUse = null;
+        if (AnalysisPolicy.Runs(settings, song, AnalysisFeature.Trim) && song.TrimAnalysis is { } trim)
+        {
+            if (trim.StartSec == song.StartSec && trim.EndSec == song.EndSec)
+                parts.Add(AnalysisPolicy.TrimText(trim, "Trimmed", song.DurationSec));
+            else
+            {
+                parts.Add(AnalysisPolicy.TrimText(trim, "Silence:", song.DurationSec));
+                trimToUse = trim;
+            }
+        }
+
+        return parts.Count == 0 ? AnalysisSummary.None : new AnalysisSummary(string.Join(" · ", parts), keyToUse, tempoToUse, trimToUse);
     }
 
     /// <summary>"+2.5 dB", "−3.0 dB".</summary>

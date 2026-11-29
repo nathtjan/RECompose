@@ -41,6 +41,7 @@ public sealed partial class MainViewModel
         Library = _allSongs.Select(s => s.Summary).ToList(),
         Midi = MidiOut,
         Check = () => RunServiceCheck() ?? throw new InvalidOperationException("No service"),
+        Analysis = _settings.Analysis ?? new Core.Analysis.AnalysisSettings(),
     };
 
     /// <summary>The AS-12 snapshot and mode line sent with every message.</summary>

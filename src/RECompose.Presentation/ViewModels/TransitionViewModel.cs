@@ -38,8 +38,15 @@ public sealed class TransitionViewModel : ObservableObject
     private readonly double? _nextBpm;
     private Transition _value;
 
-    public TransitionViewModel(Transition transition, string thisTitle, string nextTitle, Key? nextKey, double? nextBpm)
+    public TransitionViewModel(Transition transition, string thisTitle, string nextTitle, Key? nextKey, double? nextBpm,
+        Core.Analysis.TransitionHint? hint = null)
     {
+        Hint = hint;
+        UseHintCommand = new RelayCommand(() =>
+        {
+            if (Hint is { } h)
+                Change(h.Transition.Clamped());
+        }, () => Hint is not null);
         _value = transition.Clamped();
         _thisTitle = thisTitle;
         _nextTitle = nextTitle;
@@ -48,6 +55,12 @@ public sealed class TransitionViewModel : ObservableObject
         var next = nextKey is { } k ? $"Next song's key ({k.ToDisplayString()})" : "Next song's key";
         PadKeys = [new PadKeyChoice(null, next), .. Enumerable.Range(0, 12).Select(pc => new Key(pc)).Select(k => new PadKeyChoice(k.ToString(), k.ToDisplayString()))];
     }
+
+    /// <summary>What fits the keys and tempos either side (M12); null when transition suggestions are off or a key is unknown.</summary>
+    public Core.Analysis.TransitionHint? Hint { get; }
+    public bool HasHint => Hint is not null;
+    public string HintText => Hint is { } h ? $"Suggested: {h.Text}" : string.Empty;
+    public RelayCommand UseHintCommand { get; }
 
     public string AfterText => $"After {_thisTitle}";
     public string IntoText => $"Into {_nextTitle}";

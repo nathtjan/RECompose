@@ -311,6 +311,155 @@ public class SmartAnalysisTests
         Assert.Equal([5, 5, 7, 5], transposed.Items.Where(i => i.Kind == Core.Planning.PlanItemKind.Section).Select(i => i.SongPitchClass));
     }
 
+    // ---- Trim ------------------------------------------------------------------------------------
+
+    /// <summary>A peaks file (100 buckets a second) that sounds at ±0.5 between the two times and is silent elsewhere.</summary>
+    private static Core.Audio.PeaksFile Peaks(double seconds, double soundFrom, double soundTo)
+    {
+        using var stream = new MemoryStream();
+        using (var w = new BinaryWriter(stream, System.Text.Encoding.ASCII, leaveOpen: true))
+        {
+            var buckets = (int)(seconds * 100);
+            w.Write("RECP"u8);
+            w.Write(1);
+            w.Write(480);
+            w.Write(buckets);
+            w.Write(48000.0);
+            for (var b = 0; b < buckets; b++)
+            {
+                var loud = b / 100.0 >= soundFrom && b / 100.0 < soundTo;
+                w.Write(loud ? -0.5f : 0f);
+                w.Write(loud ? 0.5f : 0f);
+            }
+        }
+        return Core.Audio.PeaksFile.Parse(stream.ToArray())!;
+    }
+
+    [Fact]
+    public void Trim_starts_at_the_bar_line_before_the_first_sound_and_ends_a_second_after_the_last()
+    {
+        var grid = new Core.Timing.TempoGrid(120, 4, 0.5); // bars of 2 s from 0.5 s
+        var result = Trim.Find([Peaks(100, 6.9, 80), Peaks(100, 7.3, 85)], grid, 100)!;
+        Assert.Equal(6.5, result.StartSec); // the bar line at 6.5 s, before the first sound at 6.9 s
+        Assert.InRange(result.EndSec!.Value, 85.98, 86.02); // to the 10 ms window
+    }
+
+    [Fact]
+    public void Trim_leaves_a_song_that_starts_and_ends_at_once_alone()
+    {
+        var grid = new Core.Timing.TempoGrid(120, 4, 0);
+        Assert.Null(Trim.Find([Peaks(60, 0.2, 59.5)], grid, 60));
+        Assert.Null(Trim.Find([Peaks(60, 0, 0)], grid, 60)); // silence: nothing to trim to
+        var pickup = Trim.Find([Peaks(60, 3.0, 59.5)], new Core.Timing.TempoGrid(120, 4, 4.0), 60)!;
+        Assert.Equal(2.75, pickup.StartSec); // a pickup before the first downbeat keeps a quarter second of air
+        Assert.Null(pickup.EndSec);
+    }
+
+    [Fact]
+    public void A_trimmed_song_plays_from_its_start_to_its_end()
+    {
+        var song = NewSong(s => s with { Bpm = 120, TempoAssumed = false, FirstDownbeatSec = 8, DurationSec = 100, StartSec = 6.5, EndSec = 86 });
+
+        // No sections: one item from the start to the end.
+        var whole = Core.Services.EntryPlan.Build(song);
+        var item = Assert.Single(whole.Items);
+        Assert.Equal((6.5, 86.0, 79.5), (item.SrcStart, item.SrcEnd, item.PlanEnd));
+
+        // With sections: the lead-in starts at the trim, the last section stops at the end.
+        song = song with { Sections = [Core.Sections.Section.Create("Verse 1", 8, Core.Sections.SectionOrigin.Manual), Core.Sections.Section.Create("Outro", 70, Core.Sections.SectionOrigin.Manual)] };
+        var plan = Core.Services.EntryPlan.Build(song);
+        Assert.Equal((6.5, 8.0), (plan.Items[0].SrcStart, plan.Items[0].SrcEnd));
+        Assert.Equal(86, plan.Items.Last(i => i.Kind == Core.Planning.PlanItemKind.Section).SrcEnd);
+
+        // Clear detected values plays the whole file again.
+        Assert.Equal(100, AnalysisPolicy.ClearDetected(song).PlayedDuration());
+    }
+
+    [Fact]
+    public void An_analysis_that_found_nothing_new_leaves_the_song_as_it_was()
+    {
+        var song = NewSong();
+        var (stored, applied, lines) = AnalysisPolicy.Merge(song, new AnalysisSettings(), null, null, null, null);
+        Assert.Same(song, stored);
+        Assert.Same(song, applied);
+        Assert.Empty(lines);
+    }
+
+    [Fact]
+    public void Trim_on_apply_sets_the_start_and_end_and_on_suggest_only_offers_it()
+    {
+        var song = NewSong(s => s with { DurationSec = 100 });
+        var trim = new TrimResult(6.5, 86);
+
+        var (stored, applied, lines) = AnalysisPolicy.Merge(song, new AnalysisSettings(), null, null, null, trim);
+        Assert.Same(stored, applied);
+        Assert.Null(applied.StartSec);
+        Assert.Equal("Silence: 6.5 s at the start and 14.0 s at the end", AnalysisText.Summary(stored, null).Line);
+        Assert.Equal(trim, AnalysisText.Summary(stored, null).TrimToUse);
+
+        (_, applied, lines) = AnalysisPolicy.Merge(song, new AnalysisSettings { Trim = AnalysisMode.Apply }, null, null, null, trim);
+        Assert.Equal((6.5, 86.0), (applied.StartSec, applied.EndSec));
+        Assert.Equal(["Trimmed 6.5 s at the start and 14.0 s at the end"], lines);
+        Assert.Null(AnalysisText.Summary(applied, null).TrimToUse);
+
+        Assert.Equal(applied, AnalysisPolicy.Merge(song, new AnalysisSettings { Trim = AnalysisMode.Off }, null, null, null, trim).Stored with { StartSec = 6.5, EndSec = 86, UpdatedAt = applied.UpdatedAt, TrimAnalysis = trim });
+    }
+
+    // ---- Transition hints ------------------------------------------------------------------------
+
+    private static (Song Song, Core.Services.ServiceEntry Entry) Entry(string id, string key, double bpm, int offset = 0) =>
+        (NewSong(s => s with { Id = id, Title = id, OriginalKey = key, Bpm = bpm }), new Core.Services.ServiceEntry { Id = "e" + id, SongId = id, KeyOffset = offset });
+
+    [Theory]
+    [InlineData("G", 72, "G", 72.5, "Segue: same key and tempo (G, 72.5 BPM)")]
+    [InlineData("G", 72, "G", 120, "Pad in G · click 120: same key, tempo 72 to 120 BPM")]
+    [InlineData("G", 72, "D", 120, "Crossfade 6 s: close keys (G to D), 72 to 120 BPM")]
+    [InlineData("G", 72, "Em", 72, "Crossfade 6 s: close keys (G to Em), 72 BPM")]
+    [InlineData("G", 72, "A", 72, "Pad in A · click 72: G to A is a whole step; a pad in the new key carries the change")]
+    [InlineData("Bb", 72, "E", 72, "Pad in E · click 72: B♭ to E; a pad in the new key covers the change")]
+    public void A_transition_fits_the_keys_and_tempos_either_side(string fromKey, double fromBpm, string toKey, double toBpm, string expected)
+    {
+        var (a, ea) = Entry("a", fromKey, fromBpm);
+        var (b, eb) = Entry("b", toKey, toBpm);
+        Assert.Equal(expected, TransitionHints.Suggest(a, ea, b, eb)!.Text);
+    }
+
+    [Fact]
+    public void A_transition_hint_follows_the_entry_keys_and_a_last_section_key_change()
+    {
+        // The service plays song A up two (G to A) into song B in A: the same key.
+        var (a, ea) = Entry("a", "G", 72, offset: 2);
+        var (b, eb) = Entry("b", "A", 72);
+        Assert.Equal(Core.Services.TransitionType.Segue, TransitionHints.Suggest(a, ea, b, eb)!.Transition.Type);
+
+        // Song A's last chorus is in A in the stems: played up two it ends in B.
+        a = a with { Sections = [Core.Sections.Section.Create("Verse", 0, Core.Sections.SectionOrigin.Manual), Core.Sections.Section.Create("Chorus", 30, Core.Sections.SectionOrigin.Manual) with { Key = "A" }] };
+        Assert.Equal(new Key(11), TransitionHints.EndKey(a, ea));
+
+        Assert.Null(TransitionHints.Suggest(a with { OriginalKey = null, Sections = [] }, ea, b, eb)); // unknown key: no hint
+    }
+
+    [Fact]
+    public void The_assistant_answers_that_transition_suggestions_are_off()
+    {
+        var (a, ea) = Entry("a", "G", 72);
+        var (b, eb) = Entry("b", "G", 72);
+        var service = new Core.Services.Service { Id = "s", Name = "Sunday", Entries = [ea, eb] };
+        var songs = new Dictionary<string, Song> { ["a"] = a, ["b"] = b };
+        Core.Assistant.AssistantWorld World(AnalysisSettings settings) => new() { Services = [service], Current = service, FindSong = id => songs.GetValueOrDefault(id), Analysis = settings };
+        var input = new System.Text.Json.Nodes.JsonObject { ["entry"] = 1 };
+
+        var on = Core.Assistant.AssistantCommands.Run("suggest_transition", input, World(new AnalysisSettings()));
+        Assert.True(on.Ok);
+        Assert.Contains("Segue", on.Summary, StringComparison.Ordinal);
+        Assert.Null(on.Change); // a suggestion changes nothing
+
+        var off = Core.Assistant.AssistantCommands.Run("suggest_transition", input, World(new AnalysisSettings { Enabled = false }));
+        Assert.False(off.Ok);
+        Assert.StartsWith("Transition suggestions are off", off.Summary, StringComparison.Ordinal);
+        Assert.False(Core.Assistant.AssistantCommands.Run("suggest_transition", input, World(new AnalysisSettings { Transitions = AnalysisMode.Off })).Ok);
+    }
+
     // ---- Tempo -----------------------------------------------------------------------------------
 
     /// <summary>

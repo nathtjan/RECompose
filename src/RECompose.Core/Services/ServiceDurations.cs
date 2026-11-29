@@ -98,8 +98,8 @@ public static class EntryPlan
     private static SongPlan Build(Song song, Arrangements.Arrangement? arrangement, PlanOptions options) =>
         PlanBuilder.Build(
             song.Grid,
-            Sections.SectionList.Describe(song.Sections, song.Grid, song.DurationSec),
-            song.DurationSec,
+            Sections.SectionList.Describe(song.Sections, song.Grid, song.PlayedDuration()),
+            song.PlayedDuration(),
             arrangement,
             song.Tracks.Where(t => !t.Hidden).ToList(),
             options);

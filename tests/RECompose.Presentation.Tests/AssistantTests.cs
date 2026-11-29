@@ -113,7 +113,7 @@ public sealed class AssistantTests : IDisposable
         Assert.Equal("Bearer sk-openai", request.Headers.Authorization!.ToString());
         Assert.Equal("gpt-5", body!["model"]!.GetValue<string>());
         var tools = body["tools"]!.AsArray();
-        Assert.Equal(21, tools.Count);
+        Assert.Equal(22, tools.Count);
         Assert.Equal(("function", "object"), (tools[0]!["type"]!.GetValue<string>(), tools[0]!["function"]!["parameters"]!["type"]!.GetValue<string>()));
         var messages = body["messages"]!.AsArray();
         Assert.Equal("system", messages[0]!["role"]!.GetValue<string>());
@@ -253,7 +253,7 @@ public sealed class AssistantTests : IDisposable
         Assert.Equal(3, _api.Requests.Count);
         var (request, body) = _api.Requests[0];
         Assert.Equal("wrkspc_1", request.Headers.GetValues("anthropic-workspace-id").Single());
-        Assert.Equal(21, body!["tools"]!.AsArray().Count);
+        Assert.Equal(22, body!["tools"]!.AsArray().Count);
         Assert.DoesNotContain("<state>", body["system"]!.ToJsonString(), StringComparison.Ordinal);
         Assert.Contains("<state>", body["messages"]![0]!["content"]![1]!["text"]!.GetValue<string>(), StringComparison.Ordinal);
         var results = _api.Requests[1].Body!["messages"]![2]!["content"]!.AsArray();

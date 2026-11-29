@@ -413,7 +413,12 @@
                 <Border Classes.loaded="{Binding IsLoaded}" BorderThickness="3,0,0,0" Margin="-16,-8,0,-8" Padding="13,8,0,8">
                   <StackPanel Spacing="2">
                     <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                    <TextBlock Classes="meta" Text="{Binding MetaLine}" TextTrimming="CharacterEllipsis" />
+                    <DockPanel>
+                      <!-- M12: a suggestion from the audio waits in the SONG tab -->
+                      <Ellipse DockPanel.Dock="Left" Width="6" Height="6" Margin="0,0,6,0" VerticalAlignment="Center" Fill="{DynamicResource accent}"
+                               IsVisible="{Binding HasSuggestion}" ToolTip.Tip="A suggestion from the audio waits in the SONG tab" />
+                      <TextBlock Classes="meta" Text="{Binding MetaLine}" TextTrimming="CharacterEllipsis" />
+                    </DockPanel>
                     <TextBlock Classes="meta" Text="{Binding Activity}" IsVisible="{Binding HasActivity}" Foreground="{DynamicResource state-pending}"
                                TextTrimming="CharacterEllipsis" />
                   </StackPanel>
@@ -1243,6 +1248,8 @@
                   <StackPanel Orientation="Horizontal" Spacing="8">
                     <Button x:Name="UseKeyButton" Content="{Binding Song.UseKeyLabel}" Command="{Binding AcceptKeyCommand}" IsVisible="{Binding Song.CanUseKey}" />
                     <Button x:Name="UseTempoButton" Content="{Binding Song.UseTempoLabel}" Command="{Binding AcceptTempoCommand}" IsVisible="{Binding Song.CanUseTempo}" />
+                    <Button x:Name="TrimButton" Content="Trim silence" Command="{Binding AcceptTrimCommand}" IsVisible="{Binding Song.CanTrim}"
+                            ToolTip.Tip="Start at the bar line before the first sound and stop a second after the last" />
                     <Button x:Name="ClearDetectedButton" Content="Clear detected values" Command="{Binding ClearDetectedCommand}"
                             ToolTip.Tip="Key, tempo, level and trim go back to the file name, the click or assumed" />
                     <Button x:Name="ReanalyseSmartButton" Content="Re-analyse" Command="{Binding ReanalyseSmartCommand}" ToolTip.Tip="Listen for key, tempo and loudness again" />

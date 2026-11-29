@@ -42,9 +42,20 @@ public sealed class SongItemViewModel(SongSummary summary) : ObservableObject
             {
                 OnPropertyChanged(nameof(Title));
                 OnPropertyChanged(nameof(MetaLine));
+                OnPropertyChanged(nameof(HasSuggestion));
             }
         }
     }
+
+    /// <summary>The settings the row's dot follows; set by the main view model.</summary>
+    internal Func<Core.Analysis.AnalysisSettings?>? AnalysisSettings { get; set; }
+
+    /// <summary>A suggestion from the audio waits in the SONG tab, for a feature switched on (M12).</summary>
+    public bool HasSuggestion =>
+        _summary.Suggestions is { Count: > 0 } features && (AnalysisSettings?.Invoke() ?? new Core.Analysis.AnalysisSettings()) is { Enabled: true } s
+        && features.Any(f => s.For(f) != Core.Analysis.AnalysisMode.Off);
+
+    internal void RefreshSuggestion() => OnPropertyChanged(nameof(HasSuggestion));
 
     public string Id => _summary.Id;
     public string Title => _summary.Title;
@@ -286,8 +297,8 @@ public sealed class SongViewModel : ObservableObject
     private void RefreshSections(bool notify = true, bool sameArrangement = true)
     {
         var previous = _plan;
-        _sections = SectionList.Describe(_model.Sections, _model.Grid, DurationSec);
-        _plan = PlanBuilder.Build(_model.Grid, _sections, DurationSec, Playing, _model.Tracks.Where(t => !t.Hidden).ToList(), CurrentPlanOptions);
+        _sections = SectionList.Describe(_model.Sections, _model.Grid, PlayedDurationSec);
+        _plan = PlanBuilder.Build(_model.Grid, _sections, PlayedDurationSec, Playing, _model.Tracks.Where(t => !t.Hidden).ToList(), CurrentPlanOptions);
         OnPropertyChanged(nameof(Sections));
         OnPropertyChanged(nameof(HasSections));
         OnPropertyChanged(nameof(Plan));
@@ -318,6 +329,9 @@ public sealed class SongViewModel : ObservableObject
 
     /// <summary>The engine's length when loaded, otherwise the longest file.</summary>
     public double DurationSec => _loaded?.DurationSec is > 0 ? _loaded.DurationSec : _model.DurationSec;
+
+    /// <summary>How long the song plays: <see cref="DurationSec"/>, or less when its end is trimmed (M12).</summary>
+    public double PlayedDurationSec => _model.EndSec is { } end && end > 0 && end < DurationSec ? end : DurationSec;
 
     public double SampleRate => _loaded?.SampleRate ?? 48000;
 
@@ -369,6 +383,7 @@ public sealed class SongViewModel : ObservableObject
     public string UseKeyLabel => AnalysisSummary.KeyToUse is { } k ? $"Use {k.ToDisplayString()}" : "Use key";
     public bool CanUseTempo => AnalysisSummary.TempoToUse is not null;
     public string UseTempoLabel => AnalysisSummary.TempoToUse is { } t ? $"Use {Format.Bpm(t.Bpm)} BPM" : "Use tempo";
+    public bool CanTrim => AnalysisSummary.TrimToUse is not null;
     public bool CanClearDetected => Core.Analysis.AnalysisPolicy.HasDetected(_model);
 
     /// <summary>The master switch in Settings is off: the song's switches are greyed out.</summary>
@@ -383,7 +398,7 @@ public sealed class SongViewModel : ObservableObject
     public void RefreshAnalysis()
     {
         foreach (var name in new[] { nameof(AnalysisSummary), nameof(AnalysisLine), nameof(HasAnalysisLine), nameof(CanUseKey), nameof(UseKeyLabel),
-                     nameof(CanUseTempo), nameof(UseTempoLabel), nameof(CanClearDetected), nameof(AnalysisEnabled), nameof(AnalysisOff),
+                     nameof(CanUseTempo), nameof(UseTempoLabel), nameof(CanTrim), nameof(CanClearDetected), nameof(AnalysisEnabled), nameof(AnalysisOff),
                      nameof(KeyAnalysisOff), nameof(TempoAnalysisOff), nameof(LoudnessAnalysisOff) })
             OnPropertyChanged(name);
     }

@@ -29,6 +29,9 @@ public sealed record PlanOptions
     /// <summary>The key of the stems, for the pitch a pad plays (SL-44, ARR-39); null when unknown.</summary>
     public Key? OriginalKey { get; init; }
 
+    /// <summary>Where the stems' lead-in starts: 0, or later when the silence before it is trimmed (M12).</summary>
+    public double StartSec { get; init; }
+
     /// <summary>The options of a service entry: its count-in, key and tempo.</summary>
     public static PlanOptions For(ServiceEntry entry, Song song, double tailBars = 2) => new()
     {
@@ -38,6 +41,7 @@ public sealed record PlanOptions
         KeyOffset = entry.KeyOffset,
         TempoFactor = entry.TempoFactor,
         OriginalKey = Key.TryParse(song.OriginalKey, out var key) ? key : null,
+        StartSec = song.StartSec ?? 0,
     };
 
     /// <summary>A library song outside a service: original key, 100 %, the stems' lead-in.</summary>
@@ -45,6 +49,7 @@ public sealed record PlanOptions
     {
         TailBars = tailBars,
         OriginalKey = Key.TryParse(song.OriginalKey, out var key) ? key : null,
+        StartSec = song.StartSec ?? 0,
     };
 
     /// <summary>The pitch class heard at <paramref name="semitones"/> from the original key, or null.</summary>
@@ -80,7 +85,8 @@ public static class PlanBuilder
         if (sections.Count == 0)
         {
             // No sections: the whole file is one item and bar 1 is the first downbeat (milestone 1).
-            if (arrangement is null && durationSec > 0)
+            var from = Math.Clamp(options.StartSec, 0, durationSec);
+            if (arrangement is null && durationSec > from)
             {
                 items.Add(new PlanItem
                 {
@@ -88,10 +94,10 @@ public static class PlanBuilder
                     Kind = PlanItemKind.Song,
                     Label = string.Empty,
                     HasSource = true,
-                    SrcStart = 0,
+                    SrcStart = from,
                     SrcEnd = durationSec,
                     PlanStart = 0,
-                    PlanEnd = durationSec,
+                    PlanEnd = durationSec - from,
                     KeyTotal = options.KeyOffset,
                     SongPitchClass = options.PitchClassAt(options.KeyOffset),
                 });
@@ -102,27 +108,28 @@ public static class PlanBuilder
 
         var ordered = sections.OrderBy(s => s.StartSec).ToList();
         var s0 = ordered[0].StartSec;
+        var leadFrom = Math.Clamp(options.StartSec, 0, s0); // trimmed silence before the lead-in (M12)
         var barLen = chartGrid.BarLength;
 
         // PB-41 step 2 (SL-36): the stems' own lead-in when it is at least half a beat, otherwise dropped;
         // or whole bars of generated click that end on the first section's downbeat; or nothing.
         switch (options.CountIn)
         {
-            case CountInMode.Track when s0 >= chartGrid.BeatLength / 2:
+            case CountInMode.Track when s0 - leadFrom >= chartGrid.BeatLength / 2:
                 items.Add(new PlanItem
                 {
                     Id = "lead-in",
                     Kind = PlanItemKind.LeadIn,
                     Label = "Lead-in",
                     HasSource = true,
-                    SrcStart = 0,
+                    SrcStart = leadFrom,
                     SrcEnd = s0,
                     PlanStart = 0,
-                    PlanEnd = s0,
+                    PlanEnd = s0 - leadFrom,
                     KeyTotal = options.KeyOffset,
                     SongPitchClass = options.PitchClassAt(options.KeyOffset),
                 });
-                cursor = s0;
+                cursor = s0 - leadFrom;
                 break;
 
             case CountInMode.Generated:

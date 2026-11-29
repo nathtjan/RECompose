@@ -23,6 +23,9 @@ public sealed record AssistantWorld
 
     /// <summary>The service check of the current service (REL-1), or null when it can't run here.</summary>
     public Func<CheckResult>? Check { get; init; }
+
+    /// <summary>Settings › Analysis (M12); the tools that use smart analysis ask the same policy as the app.</summary>
+    public Analysis.AnalysisSettings? Analysis { get; init; }
 }
 
 /// <summary>An edit a tool made: a song and any services, or a new service, applied by the app as one undo step.</summary>
@@ -70,6 +73,7 @@ public static class AssistantCommands
                 "create_variant" => CreateVariant(input, world),
                 "set_entry_count_in" => SetCountIn(input, world),
                 "set_transition" => SetTransition(input, world),
+                "suggest_transition" => SuggestTransition(input, world),
                 "add_entry" => AddEntry(input, world),
                 "remove_entry" => RemoveEntry(input, world),
                 "move_entry" => MoveEntry(input, world),
@@ -91,6 +95,30 @@ public static class AssistantCommands
     }
 
     private sealed class ToolException(string message) : Exception(message);
+
+    /// <summary>Smart analysis's transition hint (M12), through the same policy as the app: Off answers that it is off.</summary>
+    private static AssistantResult SuggestTransition(JsonObject o, AssistantWorld world)
+    {
+        var (service, entry, song, n) = EntryOf(o, world);
+        if (n >= service.Entries.Count)
+            return new AssistantResult(true, $"Song {n.ToString(Inv)} is the last in {service.Name}; nothing follows it.");
+        var next = service.Entries[n];
+        var nextSong = world.FindSong(next.SongId) ?? throw new ToolException($"Song {(n + 1).ToString(Inv)} is no longer in the library.");
+        if (!Analysis.AnalysisPolicy.Runs(world.Analysis, song, Analysis.AnalysisFeature.Transitions)
+            || !Analysis.AnalysisPolicy.Runs(world.Analysis, nextSong, Analysis.AnalysisFeature.Transitions))
+            return AssistantResult.Error("Transition suggestions are off (Settings › Analysis, or the song's own switch). Suggest one from the keys and tempos yourself if asked.");
+        if (Analysis.TransitionHints.Suggest(song, entry, nextSong, next) is not { } hint)
+            return new AssistantResult(true, $"No suggestion: the key of {song.Title} or {nextSong.Title} is unknown.");
+        return new AssistantResult(true, $"After {song.Title}, into {nextSong.Title}: {hint.Text}.", new JsonObject
+        {
+            ["type"] = Camel(hint.Transition.Type.ToString()),
+            ["padKey"] = hint.Transition.PadKey,
+            ["seconds"] = hint.Transition.Type == TransitionType.Crossfade ? (int)hint.Transition.CrossfadeSec : null,
+            ["reason"] = hint.Reason,
+        });
+    }
+
+    private static string Camel(string name) => char.ToLowerInvariant(name[0]) + name[1..];
 
     // ---- Reading the input ----------------------------------------------------------------------------
 
@@ -138,7 +166,7 @@ public static class AssistantCommands
 
     private static string Songs(int n) => n == 1 ? "1 song" : $"{n.ToString(Inv)} songs";
 
-    private static List<SectionInfo> Sections(Song song) => SectionList.Describe(song.Sections, song.Grid, song.DurationSec);
+    private static List<SectionInfo> Sections(Song song) => SectionList.Describe(song.Sections, song.Grid, song.PlayedDuration());
 
     private static AssistantResult Changed(string summary, Song? song, IReadOnlyList<Service> services, params string[] entryIds) =>
         new(true, summary, Change: new AssistantChange(summary, song, services) { EntryIds = entryIds });

@@ -415,7 +415,7 @@ public sealed class SetlistViewModel : ObservableObject
         string? problem = resolved.Problem;
         if (problem is null && song is not null && resolved.Arrangement is { } arrangement)
         {
-            var sections = Core.Sections.SectionList.Describe(song.Sections, song.Grid, song.DurationSec);
+            var sections = Core.Sections.SectionList.Describe(song.Sections, song.Grid, song.PlayedDuration());
             problem = ArrangementValidator.Validate(arrangement, sections).FirstOrDefault(i => i.Severity == IssueSeverity.Error)?.Message;
         }
 
