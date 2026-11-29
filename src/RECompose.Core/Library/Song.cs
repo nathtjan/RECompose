@@ -196,7 +196,14 @@ public sealed record Song
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; init; } = DateTimeOffset.UtcNow;
 
-    public TempoGrid Grid => new(Bpm, BeatsPerBar, FirstDownbeatSec);
+    [System.Text.Json.Serialization.JsonIgnore]
+    public TempoGrid Grid => new(Bpm, BeatsPerBar, FirstDownbeatSec) { Bars = BarTimes };
+
+    /// <summary>A tempo map (SEC-7, M12): the source time of every bar line, the first downbeat among them; null = one tempo.</summary>
+    public List<double>? BarTimes { get; init; }
+
+    /// <summary>A tempo map heard in the audio or the click, shown as a suggestion until used (M12).</summary>
+    public List<double>? HeardBarTimes { get; init; }
 
     /// <summary>
     /// The song with every list present. Files written by older versions lack newer fields
@@ -274,6 +281,7 @@ public sealed record SongSummary
             Key = global::RECompose.Core.Analysis.AnalysisMode.Suggest,
             Tempo = global::RECompose.Core.Analysis.AnalysisMode.Suggest,
             Trim = global::RECompose.Core.Analysis.AnalysisMode.Suggest,
+            TempoMap = global::RECompose.Core.Analysis.AnalysisMode.Suggest,
         };
         var pending = global::RECompose.Core.Analysis.AnalysisText.Summary(song, all);
         var suggestions = new List<global::RECompose.Core.Analysis.AnalysisFeature>();
@@ -283,6 +291,8 @@ public sealed record SongSummary
             suggestions.Add(global::RECompose.Core.Analysis.AnalysisFeature.Tempo);
         if (pending.TrimToUse is not null)
             suggestions.Add(global::RECompose.Core.Analysis.AnalysisFeature.Trim);
+        if (pending.MapToUse is not null)
+            suggestions.Add(global::RECompose.Core.Analysis.AnalysisFeature.TempoMap);
 
         return new()
         {

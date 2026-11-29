@@ -66,6 +66,8 @@ public static class TempoEstimate
         return Math.Exp(-0.5 * octaves * octaves / (1.0 * 1.0));
     }
 
+    internal static double[] NoveltyOf(IReadOnlyList<float> flux) => Novelty(flux);
+
     /// <summary>The envelope above its local mean (1 s window), so steady noise and level changes count for nothing.</summary>
     private static double[] Novelty(IReadOnlyList<float> flux)
     {

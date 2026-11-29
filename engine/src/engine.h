@@ -108,6 +108,8 @@ private:
     {
         double origin = 0, beat = 0;
         int beatsPerBar = 4;
+        std::vector<double> beats; // protocol 22: plan seconds of every beat of a tempo map; empty = steady
+        std::int64_t firstBeat = 0;
     };
 
     // A loaded song with its player and the state the app sent for it. The engine keeps the current song

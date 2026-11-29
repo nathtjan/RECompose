@@ -124,7 +124,12 @@ public sealed record PlanSegment(double Start, double End, double? Src, double F
 }
 
 /// <summary>The song grid in plan seconds, for the engine's click (PB-70): bar 1 beat 1, the beat length, beats per bar.</summary>
-public sealed record PlanGrid(double Origin, double Beat, int BeatsPerBar);
+public sealed record PlanGrid(double Origin, double Beat, int BeatsPerBar)
+{
+    /// <summary>With a tempo map (protocol 22): the plan second of every beat, the first being beat <see cref="FirstBeat"/> (0 = bar 1 beat 1).</summary>
+    public IReadOnlyList<double>? Beats { get; init; }
+    public int FirstBeat { get; init; }
+}
 
 /// <summary>
 /// Where the plan clock waits for GO (PB-52). <paramref name="AtSec"/> is the plan second; the pad, if any, plays the pitch
@@ -167,9 +172,11 @@ public sealed class SongPlan
         DurationSec = items.Count > 0 ? items[^1].PlanEnd : 0;
 
         var first = items.FirstOrDefault(i => i.Kind is PlanItemKind.Section or PlanItemKind.Song);
-        // Without sections the plan is the whole file and bar 1 is the first downbeat, as in milestone 1.
-        P0 = first is null ? 0 : first.Kind == PlanItemKind.Song ? chartGrid.FirstDownbeatSec : first.PlanStart;
-        SongGrid = chartGrid.WithOrigin(P0);
+        // Without sections the plan is the whole file (from its trimmed start) and bar 1 is the first downbeat, as in milestone 1.
+        P0 = first is null ? 0 : first.Kind == PlanItemKind.Song ? first.PlanStart + chartGrid.FirstDownbeatSec - first.SrcStart : first.PlanStart;
+        SongGrid = chartGrid.IsMapped
+            ? new TempoGrid(chartGrid.Bpm, chartGrid.BeatsPerBar, P0) { Bars = PlanBars(chartGrid, items) }
+            : chartGrid.WithOrigin(P0);
         SourceGrid = chartGrid.WithOrigin(sections.Count > 0 ? sections.Min(x => x.StartSec) : chartGrid.FirstDownbeatSec);
 
         // PB-33: an open repeat counts as one pass in every total; its further passes are only built so the engine can play them.
@@ -179,7 +186,7 @@ public sealed class SongPlan
         var lastBody = items.LastOrDefault(i => i.Kind != PlanItemKind.Tail);
         TotalBars = first is null || lastBody is null
             ? 0
-            : Math.Max(1, (int)Math.Floor((lastBody.PlanEnd - ExtraOpenSec - P0) / SongGrid.BarLength + ToleranceSec / SongGrid.BarLength));
+            : Math.Max(1, (int)Math.Floor(SongGrid.TimeToBar(lastBody.PlanEnd - ExtraOpenSec) + ToleranceSec / SongGrid.BarLength));
         HasOpenEnd = items.Any(i => i.IsOpen || i.Kind == PlanItemKind.Hold);
 
         // SL-30: the transition starts where the last section ends and the tail begins.
@@ -284,8 +291,66 @@ public sealed class SongPlan
         return first;
     }
 
-    /// <summary>The song grid the engine's click follows: song bars count from S0 (PB-32).</summary>
-    public PlanGrid Grid => new(P0, SongGrid.BeatLength, SongGrid.BeatsPerBar);
+    /// <summary>The song grid the engine's click follows: song bars count from S0 (PB-32); with a tempo map, every beat (protocol 22).</summary>
+    public PlanGrid Grid
+    {
+        get
+        {
+            if (!SongGrid.IsMapped)
+                return new PlanGrid(P0, SongGrid.BeatLength, SongGrid.BeatsPerBar);
+            var (times, first) = Beats();
+            return new PlanGrid(P0, SongGrid.BeatLength, SongGrid.BeatsPerBar) { Beats = times, FirstBeat = first };
+        }
+    }
+
+    /// <summary>
+    /// The bar lines in plan time: each item's source bar lines where it plays them, and whole nominal bars for click,
+    /// pad and count-in bars.
+    /// </summary>
+    private static List<double> PlanBars(TempoGrid source, IReadOnlyList<PlanItem> items)
+    {
+        var bars = new List<double>();
+        foreach (var item in items.Where(i => i.Length > 0))
+        {
+            if (item.HasSource)
+            {
+                for (var b = Math.Ceiling(source.TimeToBar(item.SrcStart) - 1e-6); ; b++)
+                {
+                    var src = source.BarCountToTime(b);
+                    if (src >= item.SrcEnd - 1e-6)
+                        break;
+                    bars.Add(item.PlanStart + (src - item.SrcStart));
+                }
+            }
+            else
+            {
+                for (var t = item.PlanStart; t < item.PlanEnd - 1e-6; t += source.BarLength)
+                    bars.Add(t);
+            }
+        }
+        bars.Sort();
+        var distinct = new List<double>();
+        foreach (var t in bars)
+            if (distinct.Count == 0 || t - distinct[^1] > 0.01)
+                distinct.Add(t);
+        if (distinct.Count < 2)
+            distinct = [0, source.BarLength];
+        return distinct;
+    }
+
+    /// <summary>Every beat of the mapped song grid in plan time, the first at beat <see cref="PlanGrid.FirstBeat"/>.</summary>
+    private (IReadOnlyList<double> Times, int First) Beats()
+    {
+        var bars = SongGrid.Bars!;
+        var bpb = Math.Max(1, SongGrid.BeatsPerBar);
+        var times = new List<double>();
+        for (var b = 0; b + 1 < bars.Count; b++)
+            for (var k = 0; k < bpb; k++)
+                times.Add(bars[b] + k * (bars[b + 1] - bars[b]) / bpb);
+        times.Add(bars[^1]);
+        var first = (int)Math.Round(SongGrid.TimeToBeat(bars[0]));
+        return (times, first);
+    }
 
     /// <summary>The plan as the engine plays it. Holds have no length and are left out (they arrive in M5).</summary>
     /// <summary>
@@ -479,12 +544,13 @@ public sealed class SongPlan
         if (item.Kind is PlanItemKind.LeadIn or PlanItemKind.CountIn)
         {
             // PB-31: before S0 a beat countdown instead of a bar.
-            var beats = (int)Math.Ceiling((P0 - planSec) / ChartGrid.BeatLength - 0.05);
+            var beats = (int)Math.Ceiling(-SongGrid.TimeToBeat(planSec) - 0.05);
             nowDetail = $"beat −{Math.Max(1, beats).ToString(CultureInfo.InvariantCulture)}";
         }
         else
         {
-            var k = (int)Math.Floor((planSec - item.PlanStart) / ChartGrid.BarLength + ToleranceSec / ChartGrid.BarLength) + 1;
+            var barLen = SongGrid.BarLengthAt(planSec);
+            var k = (int)Math.Floor(SongGrid.TimeToBar(planSec) - SongGrid.TimeToBar(item.PlanStart) + ToleranceSec / barLen) + 1;
             k = Math.Clamp(k, 1, Math.Max(1, item.LengthBars));
             nowDetail = $"bar {k.ToString(CultureInfo.InvariantCulture)} / {item.LengthBars.ToString(CultureInfo.InvariantCulture)}";
         }
@@ -542,7 +608,7 @@ public sealed class SongPlan
     /// <summary>PB-35: "in 8 bars, 2 beats", "in 8 bars", "in 3 beats" or "now", on the song grid.</summary>
     public string Countdown(double now, double executeAt)
     {
-        var beatLen = SongGrid.BeatLength;
+        var beatLen = SongGrid.BeatLengthAt(now);
         var tol = ToleranceSec / beatLen;
         long BeatIndex(double t) => (long)Math.Floor(SongGrid.TimeToBeat(t) + tol);
 

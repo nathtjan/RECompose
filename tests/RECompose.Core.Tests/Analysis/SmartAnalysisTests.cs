@@ -603,6 +603,121 @@ public class SmartAnalysisTests
         Assert.Null(TrackRoleGuess.Guess(PeaksWhere(180, _ => false), 180, null)); // silence
     }
 
+    // ---- Tempo maps ------------------------------------------------------------------------------
+
+    /// <summary>40 bars at 80 BPM from 0.4 s, then 8 bars slowing evenly to 60 BPM: the beat times, the last bar line included.</summary>
+    private static List<double> Ritardando()
+    {
+        var beats = new List<double>();
+        var t = 0.4;
+        for (var k = 0; k <= 192; k++)
+        {
+            beats.Add(t);
+            t += k < 160 ? 0.75 : 0.75 + 0.25 * (k - 159) / 32.0;
+        }
+        return beats;
+    }
+
+    private static (float[] Flux, float[] Low) EnvelopeOf(IReadOnlyList<double> beats)
+    {
+        var frames = (int)((beats[^1] + 2) * 100);
+        var flux = new float[frames];
+        var low = new float[frames];
+        var random = new Random(9);
+        for (var i = 0; i < frames; i++)
+            flux[i] = (float)(random.NextDouble() * 0.05);
+        for (var k = 0; k < beats.Count; k++)
+        {
+            var i = (int)Math.Round(beats[k] * 100);
+            flux[i] += k % 4 == 0 ? 1.0f : 0.7f;
+            low[i] += k % 4 == 0 ? 1.0f : k % 4 == 2 ? 0.5f : 0f;
+        }
+        return (flux, low);
+    }
+
+    [Fact]
+    public void A_ritardando_is_fitted_to_the_bar()
+    {
+        var beats = Ritardando();
+        var (flux, low) = EnvelopeOf(beats);
+        var tempo = TempoEstimate.Estimate(flux, low)!;
+        Assert.InRange(tempo.Bpm, 79, 81);
+
+        var tracked = TempoMapFit.TrackBeats(flux, tempo.Bpm, tempo.FirstDownbeatSec);
+        var bars = TempoMapFit.FromBeats(tracked, 4, tempo.FirstDownbeatSec);
+        Assert.NotNull(bars);
+        for (var b = 0; b < 48; b++)
+        {
+            var truth = beats[b * 4];
+            Assert.True(bars.Any(t => Math.Abs(t - truth) < 0.05), $"bar {b + 1} at {truth:0.000} s: nearest {bars.MinBy(t => Math.Abs(t - truth)):0.000}");
+        }
+        Assert.Equal("80 to 63 BPM", TempoMapFit.RangeText(bars.Take(48).ToList(), 4)); // the last whole bar is at 62.7 BPM
+    }
+
+    [Fact]
+    public void A_steady_tempo_needs_no_map()
+    {
+        var beats = Enumerable.Range(0, 120).Select(k => 0.4 + k * 0.75).ToList();
+        Assert.Null(TempoMapFit.FromBeats(beats, 4, 0.4));
+    }
+
+    [Fact]
+    public void Bars_count_through_a_tempo_change()
+    {
+        var beats = Ritardando();
+        var bars = TempoMapFit.FromBeats(beats, 4, 0.4)!;
+        var grid = new Core.Timing.TempoGrid(80, 4, 0.4) { Bars = bars };
+
+        // Bar 45 is in the slow part: its downbeat is where the map says, not where 80 BPM would put it.
+        var bar45 = beats[44 * 4];
+        Assert.Equal(new Core.Timing.BarBeat(45, 1), Core.Timing.Readouts.SongBar(grid, bar45 + 0.001));
+        Assert.Equal(new Core.Timing.BarBeat(44, 4), Core.Timing.Readouts.SongBar(grid, bar45 - 0.05));
+        Assert.NotEqual(new Core.Timing.BarBeat(45, 1), Core.Timing.Readouts.SongBar(new Core.Timing.TempoGrid(80, 4, 0.4), bar45 + 0.001));
+        Assert.Equal(bar45, grid.BarToTime(45), 6);
+        Assert.Equal(bar45, grid.NearestBarTime(bar45 + 0.2), 6);
+        Assert.InRange(grid.BpmAt(beats[186]), 62, 64);
+
+        // A section from bar 41 to the end is eight bars long, not the seven 80 BPM would give.
+        var song = NewSong(s => s with { Bpm = 80, FirstDownbeatSec = 0.4, BarTimes = bars, DurationSec = beats[^1], TempoAssumed = false,
+            Sections = [Core.Sections.Section.Create("Verse", 0.4, Core.Sections.SectionOrigin.Manual), Core.Sections.Section.Create("Tag", beats[160], Core.Sections.SectionOrigin.Manual)] });
+        var infos = Core.Sections.SectionList.Describe(song.Sections, song.Grid, bars[^1]);
+        Assert.Equal(8, infos[1].LengthBars);
+
+        // The plan's song grid follows, and the engine gets every beat.
+        var plan = Core.Services.EntryPlan.Build(song);
+        Assert.Equal(new Core.Timing.BarBeat(45, 1), Core.Timing.Readouts.SongBar(plan.SongGrid, plan.PlanAt(bar45 + 0.001)!.Value));
+        Assert.NotNull(plan.Grid.Beats);
+        Assert.Equal(0, plan.Grid.FirstBeat);
+        Assert.Equal(beats[176], plan.Grid.Beats![176], 3);
+        Assert.Contains("bar 5 / 8", plan.At(plan.PlanAt(bar45 + 0.001)!.Value).NowDetail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_tempo_map_is_offered_applied_and_cleared()
+    {
+        var bars = TempoMapFit.FromBeats(Ritardando(), 4, 0.4)!;
+        var song = NewSong(s => s with { Bpm = 80, FirstDownbeatSec = 0.41, TempoAssumed = false, TempoSource = TempoSource.Click,
+            Sections = [Core.Sections.Section.Create("Tag", 120.5, Core.Sections.SectionOrigin.Manual)] });
+
+        Assert.Null(AnalysisPolicy.Merge(song, new AnalysisSettings(), null, null, null, null, null, bars).Stored.HeardBarTimes); // off by default
+
+        var suggest = new AnalysisSettings { TempoMap = AnalysisMode.Suggest };
+        var (stored, applied, _) = AnalysisPolicy.Merge(song, suggest, null, null, null, null, null, bars);
+        Assert.Same(stored, applied);
+        Assert.Null(applied.BarTimes);
+        Assert.Equal("Tempo changes: 80 to 61 BPM", AnalysisText.Summary(stored, suggest).Line);
+
+        var (_, mapped, lines) = AnalysisPolicy.Merge(song, new AnalysisSettings { TempoMap = AnalysisMode.Apply }, null, null, null, null, null, bars);
+        Assert.Equal(bars, mapped.BarTimes);
+        Assert.Equal(0.4, mapped.FirstDownbeatSec); // onto the map's bar line
+        Assert.Equal(["Tempo map, 80 to 61 BPM"], lines);
+        Assert.Contains(bars, b => Math.Abs(b - mapped.Sections[0].StartSec) < 1e-9); // the section moved onto the map's bars
+
+        var cleared = AnalysisPolicy.ClearDetected(mapped);
+        Assert.Null(cleared.BarTimes);
+        Assert.False(cleared.Grid.IsMapped);
+    }
+
     // ---- Tempo -----------------------------------------------------------------------------------
 
     /// <summary>

@@ -41,6 +41,7 @@ public sealed class AnalysisSettingsViewModel : ObservableObject
         [
             new(AnalysisFeature.Key, "Key detection", "Apply fills the key when the file name has none.", this),
             new(AnalysisFeature.Tempo, "Tempo from the audio", "Without a click track. Apply replaces the assumed 120 BPM, 4/4.", this),
+            new(AnalysisFeature.TempoMap, "Tempo changes (tempo map)", "Apply builds a tempo map when the beats drift from one tempo, from the click or the audio.", this),
             new(AnalysisFeature.Loudness, "Loudness matching", "Apply sets the song's level to the target.", this),
             new(AnalysisFeature.Trim, "Start and end trim", "Apply skips the silence before the first bar and after the last sound.", this),
             new(AnalysisFeature.Sections, "Sections without a guide", "Always a suggestion: Find from the audio in the SECTIONS tab, every section to review.", this),

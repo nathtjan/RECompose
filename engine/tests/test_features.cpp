@@ -4,6 +4,8 @@
 // a beat, and EBU R128 loudness against the Tech 3341 test signals.
 #include "check.h"
 
+#include "audio/click.h"
+#include "audio/song.h"
 #include "features.h"
 
 #include <algorithm>
@@ -115,6 +117,32 @@ TEST ("features: pitch follows a sung line and is silent in the gaps")
     CHECK (at (0.75) == 0);
     CHECK (std::abs (at (1.25) - 293.66) < 2);
     CHECK (std::abs (at (1.75) - 440) < 3);
+}
+
+TEST ("tempo map: the click lands on the map's beats, not the steady grid (protocol 22)")
+{
+    rec::audio::Plan plan;
+    plan.beatFrames = 24000; // 120 BPM at 48 kHz
+    plan.beatsPerBar = 2;
+    plan.beatList = { 0, 24000, 60000, 108000 }; // the beats slow down
+    plan.firstBeat = 0;
+    rec::audio::PlanSegment segment;
+    segment.start = 0;
+    segment.end = 200000;
+    segment.click = true;
+    plan.segments.push_back (segment);
+
+    CHECK (rec::audio::beatFrame (plan, 2) == 60000);
+    CHECK (rec::audio::beatFrame (plan, 4) == 156000); // after the list the last beat length carries on
+    CHECK (std::abs (plan.beatPosition (84000) - 2.5) < 1e-9);
+
+    std::vector<float> out (200000, 0.0f);
+    rec::audio::renderClick (plan, 0, static_cast<int> (out.size()), 48000, out.data());
+    auto sounds = [&] (int frame) { return std::abs (out[static_cast<size_t> (frame + 5)]) > 0.01f; };
+    CHECK (sounds (0));
+    CHECK (sounds (60000));
+    CHECK (sounds (108000));
+    CHECK (! sounds (48000)); // where 120 BPM would put beat 2
 }
 
 TEST ("features: the true peak finds a peak between the samples")

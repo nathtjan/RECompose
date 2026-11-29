@@ -652,7 +652,16 @@ public sealed class EngineClient : IAsyncDisposable
         if (Math.Abs(tempo - 1) > 1e-9)
             request["tempo"] = tempo;
         if (grid is not null)
-            request["grid"] = new JsonObject { ["origin"] = grid.Origin, ["beat"] = grid.Beat, ["beatsPerBar"] = grid.BeatsPerBar };
+        {
+            var g = new JsonObject { ["origin"] = grid.Origin, ["beat"] = grid.Beat, ["beatsPerBar"] = grid.BeatsPerBar };
+            if (grid.Beats is { Count: >= 2 } beats)
+            {
+                // Protocol 22: a tempo map's beats, so the click and MIDI clock follow it.
+                g["beats"] = new JsonArray([.. beats.Select(b => (JsonNode?)JsonValue.Create(Math.Round(b, 5)))]);
+                g["firstBeat"] = grid.FirstBeat;
+            }
+            request["grid"] = g;
+        }
         if (positionSec is { } position)
             request["position"] = position;
         if (holds is not null)

@@ -1375,6 +1375,10 @@ std::unique_ptr<audio::Plan> Engine::buildPlan (double rate, const Slot& s)
     plan->gridOrigin = s.grid.origin / tempo * rate;
     plan->beatFrames = s.grid.beat / tempo * rate;
     plan->beatsPerBar = s.grid.beatsPerBar;
+    plan->firstBeat = s.grid.firstBeat;
+    plan->beatList.reserve (s.grid.beats.size());
+    for (const double beat : s.grid.beats)
+        plan->beatList.push_back (beat / tempo * rate);
 
     for (const auto& spec : s.planSpec)
     {
@@ -1598,6 +1602,16 @@ juce::var Engine::setPlan (const juce::var& message, Slot& s)
         s.grid.origin = number (grid, "origin", 0.0);
         s.grid.beat = std::max (0.0, number (grid, "beat", 0.0));
         s.grid.beatsPerBar = std::max (1, static_cast<int> (number (grid, "beatsPerBar", 4.0)));
+
+        // Protocol 22: a tempo map's beats, ascending; anything else falls back to the steady grid.
+        if (const auto* beats = grid.getProperty ("beats", {}).getArray(); beats != nullptr && beats->size() >= 2)
+        {
+            for (const auto& b : *beats)
+                s.grid.beats.push_back (static_cast<double> (b));
+            if (! std::is_sorted (s.grid.beats.begin(), s.grid.beats.end()))
+                s.grid.beats.clear();
+            s.grid.firstBeat = static_cast<std::int64_t> (number (grid, "firstBeat", 0.0));
+        }
     }
 
     auto plan = buildPlan (s.song->sampleRate, s);

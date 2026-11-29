@@ -7,7 +7,7 @@ using RECompose.Core.Timing;
 namespace RECompose.Core.Analysis;
 
 /// <summary>What the SONG tab says about smart analysis, and which suggestions it offers.</summary>
-public sealed record AnalysisSummary(string Line, Key? KeyToUse, TempoAnalysis? TempoToUse, TrimResult? TrimToUse = null)
+public sealed record AnalysisSummary(string Line, Key? KeyToUse, TempoAnalysis? TempoToUse, TrimResult? TrimToUse = null, List<double>? MapToUse = null)
 {
     public static readonly AnalysisSummary None = new(string.Empty, null, null);
 }
@@ -92,7 +92,20 @@ public static class AnalysisText
             }
         }
 
-        return parts.Count == 0 ? AnalysisSummary.None : new AnalysisSummary(string.Join(" · ", parts), keyToUse, tempoToUse, trimToUse);
+        List<double>? mapToUse = null;
+        if (AnalysisPolicy.Runs(settings, song, AnalysisFeature.TempoMap) && song.HeardBarTimes is { Count: >= 4 } heardBars)
+        {
+            var range = TempoMapFit.RangeText(heardBars, song.BeatsPerBar);
+            if (song.BarTimes is { } map && map.SequenceEqual(heardBars))
+                parts.Add($"Tempo map, {range}");
+            else
+            {
+                parts.Add($"Tempo changes: {range}");
+                mapToUse = heardBars;
+            }
+        }
+
+        return parts.Count == 0 ? AnalysisSummary.None : new AnalysisSummary(string.Join(" · ", parts), keyToUse, tempoToUse, trimToUse, mapToUse);
     }
 
     /// <summary>"+2.5 dB", "−3.0 dB".</summary>

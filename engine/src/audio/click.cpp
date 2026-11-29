@@ -28,7 +28,7 @@ namespace
 
 std::int64_t beatFrame (const Plan& plan, std::int64_t k) noexcept
 {
-    return static_cast<std::int64_t> (std::llround (plan.gridOrigin + static_cast<double> (k) * plan.beatFrames));
+    return static_cast<std::int64_t> (std::llround (plan.frameOfBeat (static_cast<double> (k))));
 }
 
 void renderClick (const Plan& plan, std::int64_t position, int frames, double sampleRate, float* out) noexcept
@@ -42,8 +42,8 @@ void renderClick (const Plan& plan, std::int64_t position, int frames, double sa
     const auto end = position + frames;
 
     // Every beat whose sound reaches into [position, end), one either side for the rounding of each start.
-    const auto first = static_cast<std::int64_t> (std::ceil ((static_cast<double> (position - length) - plan.gridOrigin) / plan.beatFrames)) - 1;
-    const auto last = static_cast<std::int64_t> (std::floor ((static_cast<double> (end - 1) - plan.gridOrigin) / plan.beatFrames)) + 1;
+    const auto first = static_cast<std::int64_t> (std::ceil (plan.beatPosition (static_cast<double> (position - length)))) - 1;
+    const auto last = static_cast<std::int64_t> (std::floor (plan.beatPosition (static_cast<double> (end - 1)))) + 1;
 
     for (auto k = first; k <= last; ++k)
     {

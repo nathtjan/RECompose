@@ -171,7 +171,8 @@ void TimecodeOut::sendClock (const Plan& plan, std::int64_t position, int frames
 {
     if (plan.beatFrames <= 0.0)
         return;
-    const double tick = plan.beatFrames / 24.0;
+    // 24 ticks a beat, on the beats the plan's grid (or tempo map, protocol 22) gives.
+    auto ticks = [&plan] (double frame) { return plan.beatPosition (frame) * 24.0; };
     TcMidi m;
     m.port = 1;
     if (jumped)
@@ -187,7 +188,7 @@ void TimecodeOut::sendClock (const Plan& plan, std::int64_t position, int frames
             if (songPosition_.load (std::memory_order_relaxed))
             {
                 // Song Position Pointer counts sixteenth notes (six ticks) from the start of the song grid.
-                const double sixteenths = std::max (0.0, (static_cast<double> (position) - plan.gridOrigin) / tick / 6.0);
+                const double sixteenths = std::max (0.0, ticks (static_cast<double> (position)) / 6.0);
                 const auto p = std::min<std::int64_t> (16383, static_cast<std::int64_t> (sixteenths));
                 TcMidi spp;
                 spp.port = 1;
@@ -203,8 +204,8 @@ void TimecodeOut::sendClock (const Plan& plan, std::int64_t position, int frames
         }
     }
 
-    const auto first = static_cast<std::int64_t> (std::ceil ((static_cast<double> (position) - plan.gridOrigin) / tick));
-    const auto last = static_cast<std::int64_t> (std::ceil ((static_cast<double> (position + frames) - plan.gridOrigin) / tick));
+    const auto first = static_cast<std::int64_t> (std::ceil (ticks (static_cast<double> (position))));
+    const auto last = static_cast<std::int64_t> (std::ceil (ticks (static_cast<double> (position + frames))));
     for (auto k = first; k < last; ++k)
     {
         m.bytes[0] = 0xF8;

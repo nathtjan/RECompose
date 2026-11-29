@@ -393,6 +393,7 @@ public sealed class SongViewModel : ObservableObject
     public bool CanUseTempo => AnalysisSummary.TempoToUse is not null;
     public string UseTempoLabel => AnalysisSummary.TempoToUse is { } t ? $"Use {Format.Bpm(t.Bpm)} BPM" : "Use tempo";
     public bool CanTrim => AnalysisSummary.TrimToUse is not null;
+    public bool CanUseTempoMap => AnalysisSummary.MapToUse is not null;
     public bool CanClearDetected => Core.Analysis.AnalysisPolicy.HasDetected(_model);
 
     /// <summary>The master switch in Settings is off: the song's switches are greyed out.</summary>
@@ -407,7 +408,7 @@ public sealed class SongViewModel : ObservableObject
     public void RefreshAnalysis()
     {
         foreach (var name in new[] { nameof(AnalysisSummary), nameof(AnalysisLine), nameof(HasAnalysisLine), nameof(CanUseKey), nameof(UseKeyLabel),
-                     nameof(CanUseTempo), nameof(UseTempoLabel), nameof(CanTrim), nameof(CanClearDetected), nameof(AnalysisEnabled), nameof(AnalysisOff),
+                     nameof(CanUseTempo), nameof(UseTempoLabel), nameof(CanTrim), nameof(CanUseTempoMap), nameof(CanClearDetected), nameof(AnalysisEnabled), nameof(AnalysisOff),
                      nameof(KeyAnalysisOff), nameof(TempoAnalysisOff), nameof(LoudnessAnalysisOff), nameof(ShowsSingerRange) })
             OnPropertyChanged(name);
     }

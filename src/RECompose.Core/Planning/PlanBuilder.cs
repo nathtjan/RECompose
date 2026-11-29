@@ -172,7 +172,7 @@ public static class PlanBuilder
                         if (entry.SectionId is null || !byId.TryGetValue(entry.SectionId, out var section))
                             break; // the section was removed: skipped here, flagged by ArrangementValidator
 
-                        AddSection(items, entry, index, section, ref cursor, barLen, tracks, options);
+                        AddSection(items, entry, index, section, ref cursor, barLen, chartGrid, tracks, options);
                         break;
 
                     case EntryKind.Click:
@@ -260,13 +260,14 @@ public static class PlanBuilder
     private static int? PadPitchClass(ArrangementEntry entry, PlanOptions options) =>
         Key.TryParse(entry.PadKey, out var key) ? key.PitchClass : options.PitchClassAt(options.KeyOffset);
 
-    private static void AddSection(List<PlanItem> items, ArrangementEntry entry, int index, SectionInfo section, ref double cursor, double barLen, IReadOnlyList<Track> tracks, PlanOptions options)
+    private static void AddSection(List<PlanItem> items, ArrangementEntry entry, int index, SectionInfo section, ref double cursor, double barLen, TempoGrid grid, IReadOnlyList<Track> tracks, PlanOptions options)
     {
         var sectionBars = Math.Max(1, section.LengthBars);
         var from = Math.Clamp(entry.Range.FromBar, 1, sectionBars);
         var to = Math.Clamp(entry.Range.ToBar ?? sectionBars, from, sectionBars);
-        var srcStart = section.StartSec + (from - 1) * barLen;
-        var srcEnd = to >= sectionBars ? section.EndSec : section.StartSec + to * barLen;
+        var startBar = grid.TimeToBar(section.StartSec); // through the grid, so a tempo map keeps partial ranges on its bar lines
+        var srcStart = grid.BarCountToTime(startBar + from - 1);
+        var srcEnd = to >= sectionBars ? section.EndSec : grid.BarCountToTime(startBar + to);
         srcEnd = Math.Max(srcStart, srcEnd);
         var partial = from > 1 || to < sectionBars;
 

@@ -1410,6 +1410,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             BeatUnit = meter.BeatUnit,
             OriginalKey = key,
             KeySource = key == old.OriginalKey ? old.KeySource : KeySource.Manual,
+            BarTimes = gridChanged ? null : old.BarTimes, // a tempo typed by hand replaces a tempo map
             SingerRange = singer,
             FirstDownbeatSec = downbeat,
             TempoAssumed = false,

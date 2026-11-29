@@ -73,7 +73,7 @@ public static class SectionList
         {
             var s = sorted[i];
             var end = i + 1 < sorted.Count ? sorted[i + 1].StartSec : Math.Max(durationSec, s.StartSec);
-            var bars = Math.Max(1, (int)Math.Ceiling((end - s.StartSec) / grid.BarLength - 0.01));
+            var bars = Math.Max(1, (int)Math.Ceiling(grid.TimeToBar(end) - grid.TimeToBar(s.StartSec) - 0.01));
             infos.Add(new SectionInfo(s, i, labels[i], SectionTypes.Badge(s.Type, labels[i]), SectionTypes.ColorToken(s.Type),
                 s.StartSec, end, Readouts.ChartBar(grid, s.StartSec).Bar, bars));
         }
@@ -170,7 +170,7 @@ public static class SectionList
         var section = sections.FirstOrDefault(s => s.Id == id);
         return section is null
             ? Sorted(sections)
-            : Move(sections, id, section.StartSec + bars * grid.BarLength, grid, durationSec);
+            : Move(sections, id, grid.BarCountToTime(grid.TimeToBar(section.StartSec) + bars), grid, durationSec);
     }
 
     public static List<Section> Delete(IEnumerable<Section> sections, string id) =>
@@ -229,7 +229,7 @@ public static class SectionList
         var sorted = Sorted(sections);
         var start = grid.NearestBarTime(seconds);
         if (start >= durationSec - Tolerance && durationSec > 0)
-            start = grid.NearestBarTime(durationSec - grid.BarLength);
+            start = grid.NearestBarTime(grid.BarCountToTime(grid.TimeToBar(durationSec) - 1));
         var chartBar = Readouts.ChartBar(grid, start).Bar;
 
         if (sorted.FirstOrDefault(s => Math.Abs(s.StartSec - start) < Tolerance) is { } existing)

@@ -1251,6 +1251,8 @@
                   <StackPanel Orientation="Horizontal" Spacing="8">
                     <Button x:Name="UseKeyButton" Content="{Binding Song.UseKeyLabel}" Command="{Binding AcceptKeyCommand}" IsVisible="{Binding Song.CanUseKey}" />
                     <Button x:Name="UseTempoButton" Content="{Binding Song.UseTempoLabel}" Command="{Binding AcceptTempoCommand}" IsVisible="{Binding Song.CanUseTempo}" />
+                    <Button x:Name="TempoMapButton" Content="Use tempo map" Command="{Binding AcceptTempoMapCommand}" IsVisible="{Binding Song.CanUseTempoMap}"
+                            ToolTip.Tip="Bars follow the tempo as it changes, so bar numbers and NOW and NEXT stay right through it" />
                     <Button x:Name="TrimButton" Content="Trim silence" Command="{Binding AcceptTrimCommand}" IsVisible="{Binding Song.CanTrim}"
                             ToolTip.Tip="Start at the bar line before the first sound and stop a second after the last" />
                     <Button x:Name="ClearDetectedButton" Content="Clear detected values" Command="{Binding ClearDetectedCommand}"

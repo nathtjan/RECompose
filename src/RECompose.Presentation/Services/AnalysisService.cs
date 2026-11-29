@@ -17,6 +17,7 @@ public sealed record SmartResult(KeyAnalysis? Key, TempoAnalysis? Tempo, Loudnes
 {
     public TrimResult? Trim { get; init; }
     public VocalRange? Vocal { get; init; }
+    public List<double>? Map { get; init; }
 }
 
 /// <summary>
@@ -85,6 +86,7 @@ public sealed class AnalysisService(DataStore store, IAnalysisTools tools, Speec
             TempoSource = TempoSource.Click,
             TempoAssumed = false,
             MeterAssumed = analysis.MeterAssumed,
+            BarTimes = null, // a new grid from the click; a tempo map is offered again if it drifts
             ClickAnalysis = analysis,
             UpdatedAt = DateTimeOffset.UtcNow,
         };
@@ -148,6 +150,7 @@ public sealed class AnalysisService(DataStore store, IAnalysisTools tools, Speec
         || (AnalysisPolicy.Runs(settings, song, AnalysisFeature.Tempo) && ClickTrack(song) is null && AnalysisPolicy.TempoField(song) != FieldSource.Click)
         || AnalysisPolicy.Runs(settings, song, AnalysisFeature.Loudness)
         || AnalysisPolicy.Runs(settings, song, AnalysisFeature.Trim)
+        || AnalysisPolicy.Runs(settings, song, AnalysisFeature.TempoMap)
         || (AnalysisPolicy.Runs(settings, song, AnalysisFeature.SingerRange) && LeadVocal(song) is not null);
 
     /// <summary>The lead vocal stem: a Vocals track whose name doesn't say backing, a lead-named one first.</summary>
@@ -213,13 +216,18 @@ public sealed class AnalysisService(DataStore store, IAnalysisTools tools, Speec
         }
 
         TempoAnalysis? tempo = null;
-        if (AnalysisPolicy.Runs(settings, song, AnalysisFeature.Tempo) && ClickTrack(song) is null && AnalysisPolicy.TempoField(song) != FieldSource.Click)
+        EnvelopeResult? envelope = null;
+        async Task<EnvelopeResult> Envelope()
         {
             var drums = music.Where(IsDrums).ToList();
-            var envelope = await smart.EnvelopeAsync((drums.Count > 0 ? drums : music).Select(t => new MixFile(t.File)).ToList(), ct).ConfigureAwait(false);
-            if (!envelope.Ok)
-                problems.Add($"The tempo couldn't be found: {envelope.Problem}");
-            else if (TempoEstimate.Estimate(envelope.Flux, envelope.Low) is { } found)
+            return envelope ??= await smart.EnvelopeAsync((drums.Count > 0 ? drums : music).Select(t => new MixFile(t.File)).ToList(), ct).ConfigureAwait(false);
+        }
+        if (AnalysisPolicy.Runs(settings, song, AnalysisFeature.Tempo) && ClickTrack(song) is null && AnalysisPolicy.TempoField(song) != FieldSource.Click)
+        {
+            var env = await Envelope().ConfigureAwait(false);
+            if (!env.Ok)
+                problems.Add($"The tempo couldn't be found: {env.Problem}");
+            else if (TempoEstimate.Estimate(env.Flux, env.Low) is { } found)
             {
                 tempo = new TempoAnalysis
                 {
@@ -232,6 +240,10 @@ public sealed class AnalysisService(DataStore store, IAnalysisTools tools, Speec
                 };
             }
         }
+
+        List<double>? map = null;
+        if (AnalysisPolicy.Runs(settings, song, AnalysisFeature.TempoMap))
+            map = await FindTempoMapAsync(song, tempo, Envelope, problems, ct).ConfigureAwait(false);
 
         LoudnessAnalysis? loudness = null;
         if (AnalysisPolicy.Runs(settings, song, AnalysisFeature.Loudness))
@@ -255,7 +267,7 @@ public sealed class AnalysisService(DataStore store, IAnalysisTools tools, Speec
                 vocal = SingerRange.FromPitch(pitch.F0, pitch.Confidence);
         }
 
-        return new SmartResult(key, tempo, loudness, problems) { Trim = trim, Vocal = vocal };
+        return new SmartResult(key, tempo, loudness, problems) { Trim = trim, Vocal = vocal, Map = map };
     }
 
     /// <summary>Sections from the audio for a song without a guide (M12): the chroma of the music without drums, then <see cref="StructureDetect"/>.</summary>
@@ -272,6 +284,32 @@ public sealed class AnalysisService(DataStore store, IAnalysisTools tools, Speec
             return (null, $"The audio couldn't be analysed: {chroma.Problem}");
         var sections = StructureDetect.Detect(chroma.Chroma, chroma.HopSec, song.Grid, song.PlayedDuration());
         return sections.Count == 0 ? (null, "No sections were found: the song is too short, or one part all the way through.") : (sections, null);
+    }
+
+    /// <summary>
+    /// A tempo map when the beats drift (SEC-7, M12): the click's onsets when there is a click, else the onset envelope
+    /// followed beat by beat from the song's tempo (or the tempo just heard, when the song's is assumed).
+    /// </summary>
+    private async Task<List<double>?> FindTempoMapAsync(Song song, TempoAnalysis? heard, Func<Task<EnvelopeResult>> envelope, List<string> problems, CancellationToken ct)
+    {
+        if (ClickTrack(song) is { } click)
+        {
+            var onsets = await tools.OnsetsAsync(click.File, ct).ConfigureAwait(false);
+            if (!onsets.Ok)
+            {
+                problems.Add($"The click couldn't be followed for a tempo map: {onsets.Problem}");
+                return null;
+            }
+            return TempoMapFit.FromBeats(onsets.Onsets.Select(o => o.Time).ToList(), song.BeatsPerBar, song.FirstDownbeatSec);
+        }
+
+        var env = await envelope().ConfigureAwait(false);
+        if (!env.Ok)
+            return null;
+        var (bpm, bpb, downbeat) = AnalysisPolicy.TempoField(song) == FieldSource.Assumed && heard is not null
+            ? (heard.Bpm, heard.BeatsPerBar, heard.FirstDownbeatSec)
+            : (song.Bpm, song.BeatsPerBar, song.FirstDownbeatSec);
+        return TempoMapFit.FromBeats(TempoMapFit.TrackBeats(env.Flux, bpm, downbeat), bpb, downbeat);
     }
 
     /// <summary>SEC-14…17 on the song's transcript.</summary>

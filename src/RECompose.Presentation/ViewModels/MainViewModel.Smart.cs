@@ -17,6 +17,9 @@ public sealed partial class MainViewModel
 
     public RelayCommand AcceptKeyCommand => _acceptKey ??= new RelayCommand(AcceptKey, () => _song?.CanUseKey == true);
     public RelayCommand AcceptTempoCommand => _acceptTempo ??= new RelayCommand(AcceptTempo, () => _song?.CanUseTempo == true);
+    public RelayCommand AcceptTempoMapCommand => _acceptMap ??= new RelayCommand(AcceptTempoMap, () => _song?.CanUseTempoMap == true);
+    private RelayCommand? _acceptMap;
+
     public RelayCommand AcceptTrimCommand => _acceptTrim ??= new RelayCommand(AcceptTrim, () => _song?.CanTrim == true);
     public RelayCommand ClearDetectedCommand => _clearDetected ??= new RelayCommand(ClearDetected, () => _song?.CanClearDetected == true);
     public RelayCommand ReanalyseSmartCommand => _reanalyseSmart ??= new RelayCommand(() => _song is { } s ? SmartAnalyseAsync(s.Id, byHand: true) : Task.CompletedTask, () => _song is not null);
@@ -76,7 +79,7 @@ public sealed partial class MainViewModel
             return;
 
         // The song may have changed while the job ran (a key typed by hand): merge against the newest copy.
-        var (stored, applied, lines) = AnalysisPolicy.Merge(song, settings, result.Key, result.Tempo, result.Loudness, result.Trim, result.Vocal);
+        var (stored, applied, lines) = AnalysisPolicy.Merge(song, settings, result.Key, result.Tempo, result.Loudness, result.Trim, result.Vocal, result.Map);
         UpdateSong(songId, _ => stored);
 
         var heard = AnalysisText.Summary(stored, settings).Line;
@@ -110,6 +113,14 @@ public sealed partial class MainViewModel
         var bpm = Core.Timing.Format.Bpm(tempo.Bpm);
         Commit($"used {bpm} BPM from the audio", AnalysisPolicy.AcceptTempo(song, tempo), []);
         AfterAnalysisEdit($"{bpm} BPM from the audio");
+    }
+
+    private void AcceptTempoMap()
+    {
+        if (_song?.Model is not { } song || _song.AnalysisSummary.MapToUse is not { } map)
+            return;
+        Commit("used the tempo map", AnalysisPolicy.AcceptTempoMap(song, map), []);
+        AfterAnalysisEdit($"Tempo map, {Core.Analysis.TempoMapFit.RangeText(map, song.BeatsPerBar)}");
     }
 
     private void AcceptTrim()
@@ -173,7 +184,7 @@ public sealed partial class MainViewModel
 
     private void RaiseAnalysisCommands()
     {
-        foreach (var c in new[] { AcceptKeyCommand, AcceptTempoCommand, AcceptTrimCommand, ClearDetectedCommand, ReanalyseSmartCommand })
+        foreach (var c in new[] { AcceptKeyCommand, AcceptTempoCommand, AcceptTempoMapCommand, AcceptTrimCommand, ClearDetectedCommand, ReanalyseSmartCommand })
             c.Refresh();
     }
 }

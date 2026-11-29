@@ -110,12 +110,11 @@ public sealed class MiniTimeline : Control
         }
 
         // Song bar numbers every few bars along the top.
-        var barLen = plan.SongGrid.BarLength;
         var bars = Math.Max(1, plan.TotalBars);
         var step = bars > 64 ? 16 : bars > 32 ? 8 : 4;
         for (var bar = 1; bar <= bars; bar += step)
         {
-            var x = X(plan.P0 + (bar - 1) * barLen);
+            var x = X(plan.SongGrid.BarToTime(bar)); // through the grid: a tempo map moves the bars
             var label = new FormattedText(bar.ToString(CultureInfo.InvariantCulture), CultureInfo.CurrentCulture, FlowDirection.LeftToRight, typeface, 10, neutral);
             context.DrawText(label, new Point(x + 2, 2));
         }

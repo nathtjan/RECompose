@@ -19,7 +19,7 @@ public static class Readouts
     /// <summary>PB-32 song bar: beatIdx = floor((t − S0)/beatLen + tol); bar = floorDiv + 1, beat = floorMod + 1.</summary>
     public static BarBeat SongBar(TempoGrid grid, double seconds)
     {
-        var beatIndex = (long)Math.Floor(grid.TimeToBeat(seconds) + ToleranceSec / grid.BeatLength);
+        var beatIndex = (long)Math.Floor(grid.TimeToBeat(seconds) + ToleranceSec / grid.BeatLengthAt(seconds));
         var bpb = Math.Max(1, grid.BeatsPerBar);
         var bar = FloorDiv(beatIndex, bpb) + 1;
         var beat = FloorMod(beatIndex, bpb) + 1;
@@ -28,7 +28,7 @@ public static class Readouts
 
     /// <summary>Total song bars from S0 to the end (PB-32): 124 for fixture A.</summary>
     public static int TotalBars(TempoGrid grid, double durationSec) =>
-        Math.Max(1, (int)Math.Floor((durationSec - grid.FirstDownbeatSec) / grid.BarLength + ToleranceSec / grid.BarLength));
+        Math.Max(1, (int)Math.Floor(grid.TimeToBar(durationSec) + ToleranceSec / grid.BarLengthAt(durationSec)));
 
     /// <summary>PB-34 chart bar. As written in M1 it equals the song bar.</summary>
     public static BarBeat ChartBar(TempoGrid grid, double sourceSeconds) => SongBar(grid, sourceSeconds);

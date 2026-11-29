@@ -134,7 +134,7 @@ public static class AnalysisPolicy
         Mode(settings, song, feature) switch
         {
             AnalysisMode.Off => AnalysisDecision.Skip,
-            _ when source == FieldSource.Click && feature is AnalysisFeature.Tempo or AnalysisFeature.TempoMap => AnalysisDecision.Skip,
+            _ when source == FieldSource.Click && feature == AnalysisFeature.Tempo => AnalysisDecision.Skip, // a map from a drifting click is still the click
             AnalysisMode.Apply when source is FieldSource.Unknown or FieldSource.Assumed or FieldSource.Detected => AnalysisDecision.Apply,
             _ => AnalysisDecision.Suggest,
         };
@@ -163,11 +163,14 @@ public static class AnalysisPolicy
     /// result. <c>Lines</c> say what was applied, for the toast and the log.
     /// </summary>
     public static (Song Stored, Song Applied, List<string> Lines) Merge(Song song, AnalysisSettings? settings,
-        KeyAnalysis? key, TempoAnalysis? tempo, LoudnessAnalysis? loudness, TrimResult? trim = null, VocalRange? vocal = null)
+        KeyAnalysis? key, TempoAnalysis? tempo, LoudnessAnalysis? loudness, TrimResult? trim = null, VocalRange? vocal = null,
+        List<double>? map = null)
     {
         var stored = song;
         if (vocal is not null && vocal != song.VocalRange && Runs(settings, song, AnalysisFeature.SingerRange))
             stored = stored with { VocalRange = vocal };
+        if (map is not null && !(song.HeardBarTimes?.SequenceEqual(map) ?? false) && Runs(settings, song, AnalysisFeature.TempoMap))
+            stored = stored with { HeardBarTimes = map };
         if (Runs(settings, song, AnalysisFeature.Trim) && trim != song.TrimAnalysis)
             stored = stored with { TrimAnalysis = trim }; // unchanged stays the same instance: nothing to save or rebuild
         if (key is not null && Runs(settings, song, AnalysisFeature.Key))
@@ -200,6 +203,13 @@ public static class AnalysisPolicy
             applied = applied with { LoudnessOffsetDb = offset };
             lines.Add($"Level {AnalysisText.Db(offset)} to match {(settings ?? new()).LoudnessTargetLufs:0} LUFS".Replace("-", "−", StringComparison.Ordinal));
         }
+        if (map is not null
+            && Decide(settings, song, AnalysisFeature.TempoMap, song.BarTimes is null ? FieldSource.Unknown : FieldSource.Detected) == AnalysisDecision.Apply
+            && !(song.BarTimes?.SequenceEqual(map) ?? false))
+        {
+            applied = AcceptTempoMap(applied, map);
+            lines.Add($"Tempo map, {TempoMapFit.RangeText(map, song.BeatsPerBar)}");
+        }
         if (trim is not null
             && Decide(settings, song, AnalysisFeature.Trim, song.StartSec is null && song.EndSec is null ? FieldSource.Unknown : FieldSource.Detected) == AnalysisDecision.Apply
             && (trim.StartSec != song.StartSec || trim.EndSec != song.EndSec))
@@ -211,6 +221,13 @@ public static class AnalysisPolicy
     }
 
     /// <summary>The song starting and ending where the trim says.</summary>
+    /// <summary>The song on a tempo map: the first downbeat moves to the map's nearest bar line, sections onto its bars.</summary>
+    public static Song AcceptTempoMap(Song song, List<double> bars)
+    {
+        var downbeat = bars.MinBy(b => Math.Abs(b - song.FirstDownbeatSec));
+        return Resnap(song with { BarTimes = bars, FirstDownbeatSec = downbeat, UpdatedAt = DateTimeOffset.UtcNow });
+    }
+
     public static Song AcceptTrim(Song song, TrimResult trim) =>
         song with { StartSec = trim.StartSec, EndSec = trim.EndSec, UpdatedAt = DateTimeOffset.UtcNow };
 
@@ -295,12 +312,14 @@ public static class AnalysisPolicy
             updated = updated with { LoudnessOffsetDb = null };
         if (updated.StartSec is not null || updated.EndSec is not null)
             updated = updated with { StartSec = null, EndSec = null };
+        if (updated.BarTimes is not null)
+            updated = Resnap(updated with { BarTimes = null });
         return ReferenceEquals(updated, song) ? song : updated with { UpdatedAt = DateTimeOffset.UtcNow };
     }
 
     /// <summary>True when the song has a value that Clear detected values would put back.</summary>
     public static bool HasDetected(Song song) =>
-        song.KeySource == KeySource.Detected || song.TempoSource == TempoSource.Detected
+        song.KeySource == KeySource.Detected || song.TempoSource == TempoSource.Detected || song.BarTimes is not null
         || song.LoudnessOffsetDb is not null || song.StartSec is not null || song.EndSec is not null;
 
     private static Song Resnap(Song song) =>

@@ -137,6 +137,43 @@ struct Plan
     double beatFrames = 0.0;
     int beatsPerBar = 4;
 
+    // With a tempo map (protocol 22): the plan frame of every beat, ascending, the first being beat `firstBeat`. Before
+    // and after the list the steady grid's beat length carries on from its ends. Empty = the steady grid above.
+    std::vector<double> beatList;
+    std::int64_t firstBeat = 0;
+
+    // The beat index (fractional) at a plan frame, and the frame of a beat: the clicks and MIDI clock follow these.
+    double beatPosition (double frame) const noexcept
+    {
+        if (beatList.size() < 2)
+            return beatFrames > 0.0 ? (frame - gridOrigin) / beatFrames : 0.0;
+        const auto base = static_cast<double> (firstBeat);
+        if (frame <= beatList.front())
+            return base + (frame - beatList.front()) / (beatList[1] - beatList[0]);
+        if (frame >= beatList.back())
+        {
+            const auto n = beatList.size();
+            return base + static_cast<double> (n - 1) + (frame - beatList.back()) / (beatList[n - 1] - beatList[n - 2]);
+        }
+        const auto it = std::upper_bound (beatList.begin(), beatList.end(), frame);
+        const auto i = static_cast<std::size_t> (it - beatList.begin()) - 1;
+        return base + static_cast<double> (i) + (frame - beatList[i]) / (beatList[i + 1] - beatList[i]);
+    }
+
+    double frameOfBeat (double beat) const noexcept
+    {
+        if (beatList.size() < 2)
+            return gridOrigin + beat * beatFrames;
+        const auto n = beatList.size();
+        const double i = beat - static_cast<double> (firstBeat);
+        if (i <= 0)
+            return beatList.front() + i * (beatList[1] - beatList[0]);
+        if (i >= static_cast<double> (n - 1))
+            return beatList.back() + (i - static_cast<double> (n - 1)) * (beatList[n - 1] - beatList[n - 2]);
+        const auto k = static_cast<std::size_t> (i);
+        return beatList[k] + (i - static_cast<double> (k)) * (beatList[k + 1] - beatList[k]);
+    }
+
     // Source frames per output frame (tf, PB-30). The engine's frames are output frames: segment
     // times and the grid are divided by it, sources advance by it (protocol 5).
     double tempo = 1.0;
