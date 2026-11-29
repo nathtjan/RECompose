@@ -7,7 +7,11 @@ using RECompose.Engine;
 namespace RECompose.Presentation.Services;
 
 /// <summary>One file found in an import folder, before the user confirms (SL-51).</summary>
-public sealed record ImportCandidate(string File, string Name, DetectedTrack Detected, AudioFileInfo Info);
+public sealed record ImportCandidate(string File, string Name, DetectedTrack Detected, AudioFileInfo Info)
+{
+    /// <summary>The role the audio suggests when the name says nothing (M12); null = music, or not listened to.</summary>
+    public TrackRole? Heard { get; init; }
+}
 
 /// <summary>What a folder scan found, ready for the review dialog.</summary>
 public sealed record ImportScan(
@@ -34,7 +38,53 @@ public sealed class ImportService(DataStore store, EngineTools tools)
             .OrderBy(f => f, NaturalComparer.Instance)
             .ToList();
 
-    public async Task<ImportScan> ScanAsync(string folder, IEnumerable<SongSummary> library, CancellationToken ct = default)
+    public async Task<ImportScan> ScanAsync(string folder, IEnumerable<SongSummary> library, CancellationToken ct = default) =>
+        await ScanAsync(folder, library, Core.Analysis.AnalysisMode.Off, ct).ConfigureAwait(false);
+
+    /// <summary>
+    /// The scan, with track roles from the audio (M12) when <paramref name="roles"/> is not Off: each file whose name gives
+    /// no role is listened to; Suggest notes what it sounds like, Apply also sets the role.
+    /// </summary>
+    public async Task<ImportScan> ScanAsync(string folder, IEnumerable<SongSummary> library, Core.Analysis.AnalysisMode roles, CancellationToken ct = default)
+    {
+        var scan = await ScanCoreAsync(folder, library, ct).ConfigureAwait(false);
+        if (roles == Core.Analysis.AnalysisMode.Off || scan.Files.All(f => f.Detected.Recognised || !f.Info.Ok))
+            return scan;
+
+        var files = new List<ImportCandidate>();
+        foreach (var file in scan.Files)
+        {
+            if (file.Detected.Recognised || !file.Info.Ok || await HearRoleAsync(file, ct).ConfigureAwait(false) is not { } heard)
+            {
+                files.Add(file);
+                continue;
+            }
+            var group = heard == TrackRole.Click ? TrackGroups.Click : TrackGroups.Guide;
+            files.Add(roles == Core.Analysis.AnalysisMode.Apply
+                ? file with { Detected = new DetectedTrack(heard, group, true), Heard = heard }
+                : file with { Heard = heard });
+        }
+        return scan with { Files = files };
+    }
+
+    /// <summary>Peaks into a temporary file and the click onsets, then <see cref="Core.Analysis.TrackRoleGuess"/>.</summary>
+    private async Task<TrackRole?> HearRoleAsync(ImportCandidate file, CancellationToken ct)
+    {
+        var temp = Path.Combine(Path.GetTempPath(), $"rec-role-{Guid.NewGuid():N}.peaks");
+        try
+        {
+            if (!await tools.PeaksAsync(file.File, temp, 480, ct).ConfigureAwait(false) || Core.Audio.PeaksFile.Load(temp) is not { } peaks)
+                return null;
+            var onsets = await tools.OnsetsAsync(file.File, ct).ConfigureAwait(false);
+            return Core.Analysis.TrackRoleGuess.Guess(peaks, file.Info.DurationSec, onsets.Ok ? onsets.Onsets : null);
+        }
+        finally
+        {
+            try { File.Delete(temp); } catch (IOException) { }
+        }
+    }
+
+    private async Task<ImportScan> ScanCoreAsync(string folder, IEnumerable<SongSummary> library, CancellationToken ct)
     {
         var files = FindAudioFiles(folder);
         var folderName = Path.GetFileName(Path.TrimEndingDirectorySeparator(folder));

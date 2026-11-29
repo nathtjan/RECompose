@@ -272,6 +272,48 @@ public sealed class SmartAnalysisTests : IDisposable
         Assert.Equal("F#", vm.Song.Model.Sections[2].Key);
     }
 
+    [Fact]
+    public async Task A_click_named_track_01_is_heard_as_a_click_in_the_import_review()
+    {
+        var executable = Path.Combine(AppContext.BaseDirectory, EnginePaths.ExecutableFileName);
+        if (!File.Exists(executable))
+            Assert.Skip($"{EnginePaths.ExecutableFileName} not found. Run the build script first.");
+
+        // 40 s of a 96 BPM click at 22.05 kHz: 25 ms blips, accent on 1, silence between.
+        var folder = Path.Combine(_root, "stems", "Unnamed");
+        Directory.CreateDirectory(folder);
+        const int rate = 22050;
+        var samples = new short[40 * rate];
+        for (var k = 0; k * 60.0 / 96 < 39; k++)
+        {
+            var start = (int)((0.5 + k * 60.0 / 96) * rate);
+            for (var i = 0; i < 0.025 * rate; i++)
+                samples[start + i] = (short)((k % 4 == 0 ? 16000 : 8000) * Math.Sin(2 * Math.PI * (k % 4 == 0 ? 2000 : 1000) * i / rate) * Math.Exp(-i / (0.006 * rate)));
+        }
+        foreach (var name in new[] { "Track 01", "Keys" })
+        {
+            using var w = new BinaryWriter(File.Create(Path.Combine(folder, name + ".wav")));
+            var bytes = samples.Length * 2;
+            w.Write("RIFF"u8); w.Write(36 + bytes); w.Write("WAVEfmt "u8); w.Write(16); w.Write((short)1); w.Write((short)1);
+            w.Write(rate); w.Write(rate * 2); w.Write((short)2); w.Write((short)16); w.Write("data"u8); w.Write(bytes);
+            foreach (var s in name == "Keys" ? new short[samples.Length] : samples)
+                w.Write(s);
+        }
+
+        var import = new ImportService(Store, new EngineTools(executable));
+        var suggested = await import.ScanAsync(folder, [], AnalysisMode.Suggest);
+        var track = suggested.Files.Single(f => f.Name == "Track 01");
+        Assert.Equal(TrackRole.Click, track.Heard);
+        Assert.Equal(TrackRole.Music, track.Detected.Role); // Suggest changes nothing
+        Assert.Null(suggested.Files.Single(f => f.Name == "Keys").Heard); // its name says Keys: not listened to
+
+        var applied = await import.ScanAsync(folder, [], AnalysisMode.Apply);
+        Assert.Equal(TrackRole.Click, applied.Files.Single(f => f.Name == "Track 01").Detected.Role);
+
+        var off = await import.ScanAsync(folder, [], AnalysisMode.Off);
+        Assert.Null(off.Files.Single(f => f.Name == "Track 01").Heard);
+    }
+
     /// <summary>An E major song at 74 BPM, as the engine's chroma and envelope modes would report it; no click, no guide.</summary>
     private sealed class FakeSmartTools : IAnalysisTools, ISmartAnalysisTools
     {

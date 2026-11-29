@@ -65,6 +65,9 @@ public sealed class ImportRowViewModel : ObservableObject
     public bool Ok => Candidate.Info.Ok;
     public bool Recognised => Candidate.Detected.Recognised;
 
+    /// <summary>"Sounds like a click": the audio's role when the name gave none (M12).</summary>
+    public string? HeardHint => Candidate.Heard is { } role ? Core.Analysis.TrackRoleGuess.Hint(role) : null;
+
     /// <summary>"Stereo · 48 kHz · 4:13", or the problem.</summary>
     public string Detail => Ok
         ? $"{(Candidate.Info.Channels == 1 ? "Mono" : Candidate.Info.Channels == 2 ? "Stereo" : $"{Candidate.Info.Channels} ch")} · {Candidate.Info.SampleRate / 1000:0.#} kHz · {Format.Clock(Candidate.Info.DurationSec)}"

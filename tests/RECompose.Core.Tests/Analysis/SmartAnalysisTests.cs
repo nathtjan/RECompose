@@ -460,6 +460,58 @@ public class SmartAnalysisTests
         Assert.False(Core.Assistant.AssistantCommands.Run("suggest_transition", input, World(new AnalysisSettings { Transitions = AnalysisMode.Off })).Ok);
     }
 
+    // ---- Track roles -----------------------------------------------------------------------------
+
+    /// <summary>A peaks file (100 buckets a second) that sounds wherever <paramref name="sounds"/> says.</summary>
+    private static Core.Audio.PeaksFile PeaksWhere(double seconds, Func<double, bool> sounds)
+    {
+        using var stream = new MemoryStream();
+        using (var w = new BinaryWriter(stream, System.Text.Encoding.ASCII, leaveOpen: true))
+        {
+            var buckets = (int)(seconds * 100);
+            w.Write("RECP"u8);
+            w.Write(1);
+            w.Write(480);
+            w.Write(buckets);
+            w.Write(48000.0);
+            for (var b = 0; b < buckets; b++)
+            {
+                var loud = sounds(b / 100.0);
+                w.Write(loud ? -0.4f : 0f);
+                w.Write(loud ? 0.4f : 0f);
+            }
+        }
+        return Core.Audio.PeaksFile.Parse(stream.ToArray())!;
+    }
+
+    private static List<ClickOnset> ClickOnsets(double bpm, double seconds) =>
+        Enumerable.Range(0, (int)(seconds * bpm / 60)).Select(k => new ClickOnset(0.5 + k * 60 / bpm, k % 4 == 0 ? -6 : -12, k % 4 == 0 ? 2400 : 1500)).ToList();
+
+    [Fact]
+    public void A_steady_blip_with_silence_between_sounds_like_a_click()
+    {
+        const double bpm = 90;
+        var click = PeaksWhere(120, t => t >= 0.5 && ((t - 0.5) % (60 / bpm)) < 0.03);
+        Assert.Equal(TrackRole.Click, TrackRoleGuess.Guess(click, 120, ClickOnsets(bpm, 119)));
+    }
+
+    [Fact]
+    public void Short_bursts_over_a_mostly_silent_track_sound_like_a_guide()
+    {
+        // "Verse one" every 16 s, about a second long; counts of 2 s before some.
+        var guide = PeaksWhere(180, t => t % 16 is >= 4 and < 5.1 || t % 32 is >= 10 and < 12);
+        var irregular = new List<ClickOnset> { new(4, -10, 900), new(4.4, -12, 800), new(20, -10, 900), new(36.2, -10, 800), new(42, -11, 700) };
+        Assert.Equal(TrackRole.Guide, TrackRoleGuess.Guess(guide, 180, irregular));
+    }
+
+    [Fact]
+    public void Music_steady_or_sparse_is_neither_click_nor_guide()
+    {
+        Assert.Null(TrackRoleGuess.Guess(PeaksWhere(120, _ => true), 120, ClickOnsets(90, 119))); // a shaker loop: no silence
+        Assert.Null(TrackRoleGuess.Guess(PeaksWhere(180, t => t is >= 60 and < 120), 180, null)); // strings in the bridge only
+        Assert.Null(TrackRoleGuess.Guess(PeaksWhere(180, _ => false), 180, null)); // silence
+    }
+
     // ---- Tempo -----------------------------------------------------------------------------------
 
     /// <summary>

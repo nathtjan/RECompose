@@ -64,6 +64,8 @@
                 <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
                   <TextBlock Text="{Binding FileName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                   <TextBlock Classes="meta" Text="{Binding Detail}" Classes.error="{Binding !Ok}" />
+                  <TextBlock Classes="meta" Text="{Binding HeardHint}" IsVisible="{Binding HeardHint, Converter={x:Static ObjectConverters.IsNotNull}}"
+                             Foreground="{DynamicResource accent}" ToolTip.Tip="The file name gives no role; this is what the audio sounds like" />
                 </StackPanel>
                 <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:ImportRowViewModel.Roles}" SelectedItem="{Binding Role}"
                           IsEnabled="{Binding Ok}" HorizontalAlignment="Stretch" Margin="0,0,8,0" />

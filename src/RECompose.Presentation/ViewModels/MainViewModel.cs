@@ -742,7 +742,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     private async Task<Song?> ImportSongAsync(string folder)
     {
         ShowToast($"Reading {Path.GetFileName(folder)}…");
-        var scan = await _import.ScanAsync(folder, _allSongs.Select(s => s.Summary));
+        var scan = await _import.ScanAsync(folder, _allSongs.Select(s => s.Summary), Core.Analysis.AnalysisPolicy.Mode(_settings.Analysis, null, Core.Analysis.AnalysisFeature.TrackRoles));
 
         if (scan.Duplicate is { } duplicate)
         {
