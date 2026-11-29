@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "analysis.h"
 
+#include "dsp.h"
 #include "message_handler.h"
 
 #include <juce_audio_formats/juce_audio_formats.h>
@@ -84,38 +85,7 @@ namespace
         return true;
     }
 
-    /// In-place radix-2 FFT (size a power of two).
-    void fft (std::vector<std::complex<double>>& a)
-    {
-        const size_t n = a.size();
-        for (size_t i = 1, j = 0; i < n; ++i)
-        {
-            size_t bit = n >> 1;
-            for (; j & bit; bit >>= 1)
-                j ^= bit;
-            j ^= bit;
-            if (i < j)
-                std::swap (a[i], a[j]);
-        }
-
-        for (size_t len = 2; len <= n; len <<= 1)
-        {
-            const double angle = -2 * pi / static_cast<double> (len);
-            const std::complex<double> wlen (std::cos (angle), std::sin (angle));
-            for (size_t i = 0; i < n; i += len)
-            {
-                std::complex<double> w (1);
-                for (size_t j = 0; j < len / 2; ++j)
-                {
-                    const auto u = a[i + j];
-                    const auto v = a[i + j + len / 2] * w;
-                    a[i + j] = u + v;
-                    a[i + j + len / 2] = u - v;
-                    w *= wlen;
-                }
-            }
-        }
-    }
+    using dsp::fft;
 
     double centroid (const float* x, int available, double sampleRate)
     {

@@ -10,6 +10,7 @@
 #include "analysis.h"
 #include "engine.h"
 #include "engine_server.h"
+#include "features.h"
 #include "ipc/local_socket.h"
 #include "protocol.h"
 #include "tools.h"
@@ -60,6 +61,7 @@ void printUsage()
                   "       recompose-engine probe <file>\n"
                   "       recompose-engine peaks <file> <out> [framesPerBucket]\n"
                   "       recompose-engine onsets <file>\n"
+                  "       recompose-engine chroma|envelope|loudness [--gain dB] <file> ...\n"
                   "       recompose-engine render <in> <out> --semitones N --tempo T\n"
                   "       recompose-engine transcribe <file> <model> [--prompt <text>] [--threads N]\n"
                   "       recompose-engine listen <model> [--threads N]\n"
@@ -102,6 +104,9 @@ int main (int argc, char* argv[])
         }
         return rec::analysis::onsets (argv[2]);
     }
+
+    if (argc >= 3 && (std::strcmp (argv[1], "chroma") == 0 || std::strcmp (argv[1], "envelope") == 0 || std::strcmp (argv[1], "loudness") == 0))
+        return rec::features::run (argv[1], argc, argv);
 
     if (argc >= 2 && std::strcmp (argv[1], "render") == 0)
     {

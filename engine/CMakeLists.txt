@@ -204,6 +204,7 @@ add_library(recompose_engine_core STATIC
     src/engine.cpp
     src/tools.cpp
     src/analysis.cpp
+    src/features.cpp
     src/audio/song.cpp
     src/audio/click.cpp
     src/audio/timecode.cpp

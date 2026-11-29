@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// The smart analysis features on synthetic audio: chroma of a chord, the onset envelope of
+// a beat, and EBU R128 loudness against the Tech 3341 test signals.
+#include "check.h"
+
+#include "features.h"
+
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+using namespace rec::features;
+
+namespace
+{
+constexpr double pi = 3.14159265358979323846;
+
+std::vector<float> sine (double rate, double seconds, double hz, double dbfs, double phase = 0)
+{
+    std::vector<float> x (static_cast<size_t> (seconds * rate));
+    const double a = std::pow (10.0, dbfs / 20);
+    for (size_t i = 0; i < x.size(); ++i)
+        x[i] = static_cast<float> (a * std::sin (2 * pi * hz * static_cast<double> (i) / rate + phase));
+    return x;
+}
+
+double lufs (const std::vector<float>& x, double rate) { return measureLoudness ({ x, x }, rate).integratedLufs; }
+} // namespace
+
+TEST ("features: chroma of an A major triad is A, C sharp and E")
+{
+    const double rate = 22050;
+    std::vector<float> x (static_cast<size_t> (rate * 2), 0.0f);
+    for (const double hz : { 220.0, 277.18, 329.63 })
+    {
+        const auto s = sine (rate, 2, hz, -12);
+        for (size_t i = 0; i < x.size(); ++i)
+            x[i] += s[i];
+    }
+
+    const auto frames = chromagram (x.data(), static_cast<int> (x.size()), rate);
+    CHECK (frames.size() == 20);
+    const auto& mid = frames[10];
+    for (int pc = 0; pc < 12; ++pc)
+    {
+        const bool inChord = pc == 9 || pc == 1 || pc == 4;
+        CHECK (inChord ? mid[static_cast<size_t> (pc)] > 0.3f : mid[static_cast<size_t> (pc)] < 0.05f);
+    }
+}
+
+TEST ("features: the onset envelope peaks on each beat")
+{
+    const double rate = 22050;
+    std::vector<float> x (static_cast<size_t> (rate * 8), 0.0f);
+    for (int beat = 0; beat < 16; ++beat) // 120 BPM: a low thump every 0.5 s from 0.25 s
+    {
+        const auto start = static_cast<size_t> ((0.25 + beat * 0.5) * rate);
+        for (int i = 0; i < static_cast<int> (0.1 * rate); ++i)
+            x[start + static_cast<size_t> (i)] = static_cast<float> (0.5 * std::sin (2 * pi * 60 * i / rate) * std::exp (-i / (0.03 * rate)));
+    }
+
+    const auto env = onsetEnvelope (x.data(), static_cast<int> (x.size()), rate);
+    CHECK (env.flux.size() == 800);
+    CHECK (env.low.size() == 800);
+    for (int beat = 1; beat < 15; ++beat)
+    {
+        const int at = 25 + beat * 50;
+        const auto window = std::max_element (env.low.begin() + at - 10, env.low.begin() + at + 10);
+        CHECK (std::abs (static_cast<int> (window - env.low.begin()) - at) <= 2);
+        CHECK (*window > 5 * env.low[static_cast<size_t> (at + 25)]);
+    }
+}
+
+TEST ("features: loudness of the EBU Tech 3341 sines")
+{
+    for (const double rate : { 44100.0, 48000.0 })
+    {
+        CHECK (std::abs (lufs (sine (rate, 20, 1000, -23), rate) + 23) < 0.1);
+        CHECK (std::abs (lufs (sine (rate, 20, 1000, -33), rate) + 33) < 0.1);
+    }
+}
+
+TEST ("features: loudness gating ignores the quiet parts (Tech 3341 case 3)")
+{
+    const double rate = 48000;
+    auto x = sine (rate, 10, 1000, -36);
+    const auto loud = sine (rate, 60, 1000, -23);
+    x.insert (x.end(), loud.begin(), loud.end());
+    const auto quiet = sine (rate, 10, 1000, -36);
+    x.insert (x.end(), quiet.begin(), quiet.end());
+    CHECK (std::abs (lufs (x, rate) + 23) < 0.1);
+
+    const std::vector<float> silence (static_cast<size_t> (rate * 5), 0.0f);
+    CHECK (lufs (silence, rate) <= -70);
+}
+
+TEST ("features: the true peak finds a peak between the samples")
+{
+    const double rate = 48000;
+    const auto x = sine (rate, 2, rate / 4, 0, pi / 4); // samples land at ±0.707
+    float sampled = 0;
+    for (const float v : x)
+        sampled = std::max (sampled, std::abs (v));
+    CHECK (sampled < 0.72f);
+    CHECK (std::abs (measureLoudness ({ x }, rate).truePeakDb) < 0.5);
+}
