@@ -124,6 +124,23 @@ public sealed partial class MainViewModel
         RaiseAnalysisCommands();
     }
 
+    /// <summary>
+    /// Key changes for this song (the SECTIONS KEY column). Off by default; turning it off puts every section back in
+    /// the song's key in the same undo step.
+    /// </summary>
+    internal void SetKeyChanges(bool on)
+    {
+        if (_song?.Model is not { } song)
+            return;
+        var hadKeys = song.Sections.Any(s => s.Key is not null);
+        var after = on
+            ? song with { KeyChanges = true }
+            : song with { KeyChanges = false, Sections = Core.Sections.SectionList.ClearKeys(song.Sections) };
+        Commit(on ? "turned on key changes" : "turned off key changes", after with { UpdatedAt = DateTimeOffset.UtcNow }, []);
+        if (!on && hadKeys)
+            ShowToast("Every section is back in the song's key", canUndo: true);
+    }
+
     private void AfterAnalysisEdit(string toast)
     {
         _song?.RefreshAnalysis();

@@ -36,6 +36,9 @@ public sealed record Section
     /// <summary>The guide call this section was detected from (its written call, AUTO-30).</summary>
     public string? CallId { get; init; }
 
+    /// <summary>The key the stems are in for this section, spelled as in DM-11 ("A"); null = the song's key (M12).</summary>
+    public string? Key { get; init; }
+
     public static string NewId() => Guid.NewGuid().ToString("N")[..12];
 
     /// <summary>A section with its type derived from the name.</summary>

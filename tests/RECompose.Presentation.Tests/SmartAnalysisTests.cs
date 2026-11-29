@@ -218,6 +218,52 @@ public sealed class SmartAnalysisTests : IDisposable
         Assert.Equal(vm.Song.Master.GainDb - 4, vm.Song.Master.EngineGainDb, 3);
     }
 
+    [Fact]
+    public async Task Key_changes_stay_hidden_until_the_MD_turns_them_on()
+    {
+        await using var vm = await ImportedAsync();
+        var id = vm.Song!.Id;
+        vm.CommitSections(
+        [
+            Core.Sections.Section.Create("Verse 1", 0, Core.Sections.SectionOrigin.Manual),
+            Core.Sections.Section.Create("Chorus 1", 16, Core.Sections.SectionOrigin.Manual),
+            Core.Sections.Section.Create("Chorus 2", 32, Core.Sections.SectionOrigin.Manual),
+        ], "added sections");
+        var chorus2 = vm.Song.Model.Sections[2].Id;
+
+        // A song in one key: no KEY column, no hint.
+        Assert.False(vm.Sections.ShowKeys);
+        Assert.False(vm.Sections.HasKeyHint);
+
+        // The audio hears the last chorus up a tone: a hint, still no column.
+        vm.UpdateSong(id, s => s with { OriginalKey = "E", KeyAnalysis = new KeyAnalysis { Key = "E", SectionKeys = new() { [chorus2] = "F#" } } });
+        Assert.False(vm.Sections.ShowKeys);
+        Assert.Equal("The audio hears a key change in Chorus 2 (F♯).", vm.Sections.KeyHint);
+
+        vm.Sections.ShowKeyChangesCommand.Execute(null);
+        Assert.True(vm.Sections.ShowKeys);
+        Assert.False(vm.Sections.HasKeyHint);
+        var row = vm.Sections.Rows.Single(r => r.Id == chorus2);
+        Assert.Equal("Use F♯", row.UseHeardKeyLabel);
+        Assert.Equal("Song key (E)", row.KeyChoice.Name);
+
+        row.UseHeardKeyCommand.Execute(null);
+        row = vm.Sections.Rows.Single(r => r.Id == chorus2);
+        Assert.Equal("F#", vm.Song.Model.Sections[2].Key);
+        Assert.Equal("E → F♯", row.KeyChangeText);
+        Assert.False(row.HasHeardKey);
+        Assert.Equal(6, vm.Song.Plan.Items.Single(i => i.Section?.Id == chorus2).SongPitchClass); // the pad follows
+
+        // Off puts every section back in the song's key, in one undo step.
+        vm.Sections.ShowKeys = false;
+        Assert.False(vm.Sections.ShowKeys);
+        Assert.Null(vm.Song.Model.Sections[2].Key);
+        Assert.Equal(4, vm.Song.Plan.Items.Single(i => i.Section?.Id == chorus2).SongPitchClass);
+        vm.UndoCommand.Execute(null);
+        Assert.True(vm.Sections.ShowKeys);
+        Assert.Equal("F#", vm.Song.Model.Sections[2].Key);
+    }
+
     /// <summary>An E major song at 74 BPM, as the engine's chroma and envelope modes would report it; no click, no guide.</summary>
     private sealed class FakeSmartTools : IAnalysisTools, ISmartAnalysisTools
     {

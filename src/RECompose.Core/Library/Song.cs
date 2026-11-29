@@ -131,6 +131,12 @@ public sealed record Song
     public double? StartSec { get; init; }
     public double? EndSec { get; init; }
 
+    /// <summary>The MD turned on key changes for this song: the SECTIONS table shows a KEY column (M12). Off by default.</summary>
+    public bool KeyChanges { get; init; }
+
+    /// <summary>The KEY column shows: turned on, or a section already has its own key.</summary>
+    public bool ShowsSectionKeys() => KeyChanges || Sections.Any(s => s.Key is not null);
+
     /// <summary>The song's own smart analysis switches (M12); null follows the settings.</summary>
     public global::RECompose.Core.Analysis.SongAnalysisOverrides? Analysis { get; init; }
 

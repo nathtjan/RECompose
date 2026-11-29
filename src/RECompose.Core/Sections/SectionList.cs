@@ -116,6 +116,33 @@ public static class SectionList
     public static List<Section> SetType(IEnumerable<Section> sections, string id, SectionType type) =>
         Replace(sections, id, s => s with { Type = type, TypeOverridden = true, Edited = true });
 
+    /// <summary>The section's own key (M12); null puts it back in the song's key. A key equal to the song's is stored as null.</summary>
+    public static List<Section> SetKey(IEnumerable<Section> sections, string id, Music.Key? key, Music.Key? songKey) =>
+        Replace(sections, id, s => s with { Key = key is { } k && k != songKey ? k.ToString() : null, Edited = true });
+
+    /// <summary>Every section back in the song's key.</summary>
+    public static List<Section> ClearKeys(IEnumerable<Section> sections) =>
+        Sorted(sections.Select(s => s.Key is null ? s : s with { Key = null }));
+
+    /// <summary>The key the section is in: its own, else the song's; null when neither is known.</summary>
+    public static Music.Key? KeyOf(Section section, Music.Key? songKey) =>
+        Music.Key.TryParse(section.Key, out var k) ? k : songKey;
+
+    /// <summary>"G → A" for each section whose key differs from the section before it (the first from the song's key).</summary>
+    public static Dictionary<string, string> KeyChanges(IEnumerable<Section> sections, Music.Key? songKey)
+    {
+        var changes = new Dictionary<string, string>();
+        var previous = songKey;
+        foreach (var s in Sorted(sections))
+        {
+            var key = KeyOf(s, songKey);
+            if (key is { } now && previous is { } before && now != before)
+                changes[s.Id] = $"{before.ToDisplayString()} → {now.ToDisplayString()}";
+            previous = key;
+        }
+        return changes;
+    }
+
     /// <summary>
     /// Moves a start to the nearest bar (or beat), keeping it strictly between its neighbours.
     /// Returns the list unchanged when the move isn't possible.

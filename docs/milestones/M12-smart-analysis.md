@@ -123,7 +123,7 @@ Suggested order: WP1 first (the switches exist before any feature does), then WP
 
 - **Tempo maps (WP4, second half)** are not built: the grid is still one tempo per song. The switch exists in the model (Off by default) but is not shown in Settings.
 - **Meter** from the audio is always 4/4; a 3/4 or 6/8 song needs the meter set by hand.
-- **Section keys** are found and stored (`KeyAnalysis.SectionKeys`, "1 section in another key" in the SONG tab), but the SECTIONS table does not show `G → A` yet and the pad does not follow a section key (demo step 5).
+- **Section keys** are built, but hidden by default: a song in one key shows no KEY column. The SECTIONS tab's *Key changes* switch (per song, off by default) shows it; a section with a key of its own keeps it shown. When the audio hears a change with the column hidden, a hint offers *Show key changes*, and the row then offers *Use A*. The pad follows the section's key through the plan. Turning key changes off puts every section back in the song's key, in one undo step. The key readouts still show the song key, and *Clear detected values* leaves section keys alone, since the MD chose each one.
 - **Trim (WP6)**: `StartSec`/`EndSec` exist and are cleared by *Clear detected values*, but nothing sets them and the plan builder does not use them.
 - **WP7** (`StructureDetect`, track roles from the audio) and **WP8** (transition hints, the Assistant tool, `pitch` and `SingerRange`) are not built; Settings › Analysis shows only key, tempo and loudness until they are.
 - **The library row** shows `Listening for key and tempo…` while the job runs, but no dot for a waiting suggestion.

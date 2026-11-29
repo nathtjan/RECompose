@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Collections.ObjectModel;
 using System.Globalization;
+using RECompose.Core.Analysis;
+using RECompose.Core.Music;
 using RECompose.Core.Sections;
+using MusicKey = RECompose.Core.Music.Key;
 using RECompose.Core.Timing;
 using RECompose.Presentation.Mvvm;
 
@@ -16,6 +19,22 @@ public sealed record SectionTypeChoice(SectionType Type, string Name)
     public override string ToString() => Name;
 }
 
+/// <summary>A choice in a section's Key select: the song's key (null), or one of the 24 keys.</summary>
+public sealed record SectionKeyChoice(MusicKey? Key, string Name)
+{
+    private static readonly IReadOnlyList<SectionKeyChoice> Keys =
+    [
+        .. Enumerable.Range(0, 12).Select(pc => new MusicKey(pc)).Concat(Enumerable.Range(0, 12).Select(pc => new MusicKey(pc, KeyMode.Minor)))
+            .Select(k => new SectionKeyChoice(k, k.ToDisplayString())),
+    ];
+
+    /// <summary>"Song key (G)" first, then every key except the song's own.</summary>
+    public static IReadOnlyList<SectionKeyChoice> For(MusicKey? songKey) =>
+        [new(null, songKey is { } k ? $"Song key ({k.ToDisplayString()})" : "Song key"), .. Keys.Where(c => c.Key != songKey)];
+
+    public override string ToString() => Name;
+}
+
 /// <summary>One row of the sections table (SEC-51).</summary>
 public sealed class SectionRowViewModel : ObservableObject
 {
@@ -25,11 +44,18 @@ public sealed class SectionRowViewModel : ObservableObject
     private SectionTypeChoice _type;
     private bool _flash;
 
-    internal SectionRowViewModel(SectionsViewModel owner, SectionInfo info, GuideCall? call)
+    internal SectionRowViewModel(SectionsViewModel owner, SectionInfo info, GuideCall? call,
+        MusicKey? songKey = null, string? keyChange = null, MusicKey? heardKey = null)
     {
         _owner = owner;
         Info = info;
         Call = call;
+        KeyChoices = SectionKeyChoice.For(songKey);
+        var own = MusicKey.TryParse(info.Section.Key, out var k) && k != songKey ? k : (MusicKey?)null;
+        _key = KeyChoices.First(c => c.Key == own);
+        KeyChangeText = keyChange ?? string.Empty;
+        HeardKey = heardKey;
+        UseHeardKeyCommand = new RelayCommand(() => owner.SetKey(this, HeardKey), () => HeardKey is not null);
         _name = info.Section.Name;
         _startText = info.StartSec.ToString("0.000", CultureInfo.InvariantCulture);
         _type = SectionTypeChoice.All.First(c => c.Type == info.Type);
@@ -72,6 +98,32 @@ public sealed class SectionRowViewModel : ObservableObject
                 _owner.SetType(this, value.Type);
         }
     }
+
+    // ---- The section's key (M12), shown only when the song has key changes turned on ----------
+
+    private SectionKeyChoice _key;
+
+    public IReadOnlyList<SectionKeyChoice> KeyChoices { get; }
+
+    public SectionKeyChoice KeyChoice
+    {
+        get => _key;
+        set
+        {
+            if (value is not null && Set(ref _key, value))
+                _owner.SetKey(this, value.Key);
+        }
+    }
+
+    /// <summary>"G → A" where the key differs from the section before.</summary>
+    public string KeyChangeText { get; }
+    public bool HasKeyChange => KeyChangeText.Length > 0;
+
+    /// <summary>The key the audio hears here when it differs and the section has none of its own.</summary>
+    public MusicKey? HeardKey { get; }
+    public bool HasHeardKey => HeardKey is not null;
+    public string UseHeardKeyLabel => HeardKey is { } k ? $"Use {k.ToDisplayString()}" : string.Empty;
+    public RelayCommand UseHeardKeyCommand { get; }
 
     /// <summary>Briefly true when M is pressed where this section already starts (SEC-52).</summary>
     public bool Flash { get => _flash; set => Set(ref _flash, value); }
@@ -184,15 +236,23 @@ public sealed class SectionsViewModel : ObservableObject
         Rows.Clear();
         if (song is not null)
         {
-            var calls = song.Model.GuideAnalysis?.Calls ?? [];
+            var model = song.Model;
+            var calls = model.GuideAnalysis?.Calls ?? [];
+            var songKey = MusicKey.TryParse(model.OriginalKey, out var k) ? k : (MusicKey?)null;
+            var changes = SectionList.KeyChanges(model.Sections, songKey);
+            var heard = HeardKeys(model);
             foreach (var info in song.Sections)
             {
                 var call = calls.FirstOrDefault(c => c.Id == info.Section.CallId);
-                Rows.Add(new SectionRowViewModel(this, info, call));
+                var heardKey = info.Section.Key is null && heard.TryGetValue(info.Id, out var h) && h != songKey ? h : (MusicKey?)null;
+                Rows.Add(new SectionRowViewModel(this, info, call, songKey, changes.GetValueOrDefault(info.Id), heardKey));
             }
         }
 
         Selected = Rows.FirstOrDefault(r => r.Id == selectedId);
+        OnPropertyChanged(nameof(ShowKeys));
+        OnPropertyChanged(nameof(KeyHint));
+        OnPropertyChanged(nameof(HasKeyHint));
         OnPropertyChanged(nameof(IsEmpty));
         OnPropertyChanged(nameof(HasGuide));
         OnPropertyChanged(nameof(CanDetect));
@@ -210,6 +270,69 @@ public sealed class SectionsViewModel : ObservableObject
             _reviewIds.RemoveAll(id => Rows.All(r => r.Id != id));
             OnReviewChanged();
         }
+    }
+
+    // ---- Key changes (M12) ---------------------------------------------------------------------
+
+    /// <summary>The sections the audio hears in another key, when key detection may show them.</summary>
+    private Dictionary<string, MusicKey> HeardKeys(Core.Library.Song song)
+    {
+        var keys = new Dictionary<string, MusicKey>();
+        if (!AnalysisPolicy.Runs(_main.AnalysisNow, song, AnalysisFeature.Key) || song.KeyAnalysis?.SectionKeys is not { } heard)
+            return keys;
+        foreach (var (id, text) in heard)
+            if (MusicKey.TryParse(text, out var key))
+                keys[id] = key;
+        return keys;
+    }
+
+    /// <summary>
+    /// The KEY column: hidden for a song in one key (the default), shown once the MD turns key changes on or a section
+    /// has a key of its own. Turning it off puts every section back in the song's key, as one undo step.
+    /// </summary>
+    public bool ShowKeys
+    {
+        get => _main.Song?.Model.ShowsSectionKeys() ?? false;
+        set
+        {
+            if (value != ShowKeys)
+                _main.SetKeyChanges(value);
+        }
+    }
+
+    /// <summary>With the column hidden: "The audio hears a key change in Chorus 3 (A)."</summary>
+    public string KeyHint
+    {
+        get
+        {
+            if (ShowKeys || _main.Song?.Model is not { } song)
+                return string.Empty;
+            var songKey = MusicKey.TryParse(song.OriginalKey, out var k) ? k : (MusicKey?)null;
+            var heard = HeardKeys(song).Where(h => h.Value != songKey).ToList();
+            if (heard.Count == 0)
+                return string.Empty;
+            var named = heard.Select(h => Rows.FirstOrDefault(r => r.Id == h.Key) is { } row ? $"{row.Label} ({h.Value.ToDisplayString()})" : null)
+                .OfType<string>().ToList();
+            return named.Count == 0 ? string.Empty : $"The audio hears a key change in {string.Join(", ", named)}.";
+        }
+    }
+
+    public bool HasKeyHint => KeyHint.Length > 0;
+
+    public RelayCommand ShowKeyChangesCommand => _showKeyChanges ??= new RelayCommand(() => ShowKeys = true);
+    private RelayCommand? _showKeyChanges;
+
+    internal void SetKey(SectionRowViewModel row, MusicKey? key)
+    {
+        if (_main.Song?.Model is not { } song || Current.FirstOrDefault(s => s.Id == row.Id) is not { } section)
+            return;
+        var songKey = MusicKey.TryParse(song.OriginalKey, out var k) ? k : (MusicKey?)null;
+        var after = SectionList.SetKey(Current, row.Id, key, songKey);
+        if (after.First(s => s.Id == row.Id).Key == section.Key)
+            return;
+        _main.CommitSections(after, key is { } to && to != songKey
+            ? $"{row.Label} is in {to.ToDisplayString()}"
+            : $"{row.Label} is in the song's key");
     }
 
     /// <summary>Review and the call button play stretches of the written song, so they wait for As written.</summary>

@@ -255,6 +255,62 @@ public class SmartAnalysisTests
         Assert.Equal(new Dictionary<string, Key> { ["c2"] = new Key(9) }, keys);
     }
 
+    // ---- Section keys ----------------------------------------------------------------------------
+
+    private static List<Core.Sections.Section> FourSections() =>
+    [
+        Core.Sections.Section.Create("Verse 1", 0, Core.Sections.SectionOrigin.Manual),
+        Core.Sections.Section.Create("Chorus 1", 20, Core.Sections.SectionOrigin.Manual),
+        Core.Sections.Section.Create("Chorus 2", 40, Core.Sections.SectionOrigin.Manual),
+        Core.Sections.Section.Create("Outro", 60, Core.Sections.SectionOrigin.Manual),
+    ];
+
+    [Fact]
+    public void A_section_key_shows_the_change_and_its_way_back()
+    {
+        var g = new Key(7);
+        var sections = FourSections();
+        Assert.Empty(Core.Sections.SectionList.KeyChanges(sections, g));
+
+        sections = Core.Sections.SectionList.SetKey(sections, sections[2].Id, new Key(9), g);
+        sections = Core.Sections.SectionList.SetKey(sections, sections[3].Id, new Key(9), g);
+        Assert.Equal("A", sections[2].Key);
+        Assert.Equal(
+            new Dictionary<string, string> { [sections[2].Id] = "G → A" },
+            Core.Sections.SectionList.KeyChanges(sections, g));
+
+        // The song's own key is stored as no key; clearing puts every section back.
+        Assert.Null(Core.Sections.SectionList.SetKey(sections, sections[3].Id, g, g)[3].Key);
+        Assert.All(Core.Sections.SectionList.ClearKeys(sections), s => Assert.Null(s.Key));
+    }
+
+    [Fact]
+    public void A_song_in_one_key_shows_no_key_column_until_turned_on()
+    {
+        var song = NewSong(s => s with { OriginalKey = "G", Sections = FourSections() });
+        Assert.False(song.ShowsSectionKeys());
+        Assert.True((song with { KeyChanges = true }).ShowsSectionKeys());
+        var keyed = song with { Sections = Core.Sections.SectionList.SetKey(song.Sections, song.Sections[2].Id, new Key(9), new Key(7)) };
+        Assert.True(keyed.ShowsSectionKeys());
+    }
+
+    [Fact]
+    public void The_pad_follows_a_section_key_and_the_entry_transpose()
+    {
+        var song = NewSong(s => s with { OriginalKey = "G", Bpm = 120, TempoAssumed = false, Sections = FourSections(), DurationSec = 80 });
+        song = song with { Sections = Core.Sections.SectionList.SetKey(song.Sections, song.Sections[2].Id, new Key(9), new Key(7)) };
+        var infos = Core.Sections.SectionList.Describe(song.Sections, song.Grid, song.DurationSec);
+
+        var plan = Core.Planning.PlanBuilder.Build(song.Grid, infos, song.DurationSec, null, null, Core.Planning.PlanOptions.For(song));
+        var keys = plan.Items.Where(i => i.Kind == Core.Planning.PlanItemKind.Section).Select(i => i.SongPitchClass).ToList();
+        Assert.Equal([7, 7, 9, 7], keys);
+
+        // Two semitones down for the service: G becomes F, the A chorus becomes G.
+        var down = Core.Planning.PlanOptions.For(song) with { KeyOffset = -2 };
+        var transposed = Core.Planning.PlanBuilder.Build(song.Grid, infos, song.DurationSec, null, null, down);
+        Assert.Equal([5, 5, 7, 5], transposed.Items.Where(i => i.Kind == Core.Planning.PlanItemKind.Section).Select(i => i.SongPitchClass));
+    }
+
     // ---- Tempo -----------------------------------------------------------------------------------
 
     /// <summary>

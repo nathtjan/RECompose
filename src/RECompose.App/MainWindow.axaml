@@ -935,6 +935,9 @@
                     </Flyout>
                   </Button.Flyout>
                 </Button>
+                <!-- M12: a song in one key shows no KEY column; the MD turns key changes on for a song that modulates -->
+                <CheckBox x:Name="KeyChangesBox" DockPanel.Dock="Right" Margin="16,0,0,0" Content="Key changes" IsChecked="{Binding ShowKeys}"
+                          ToolTip.Tip="For a song whose stems change key: give sections their own key, so pads follow it. Turning it off puts every section back in the song's key." />
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="8">
                   <Button x:Name="DetectButton" Classes="primary" Content="Detect from guide" Command="{Binding DetectCommand}" ToolTip.Tip="{Binding DetectHint}" />
                   <Button Content="{Binding ReviewLabel}" Command="{Binding ReviewCommand}" ToolTip.Tip="Step through the sections that need review" />
@@ -981,21 +984,31 @@
                 </DockPanel>
               </Border>
 
+              <!-- M12: the audio hears a key change while the KEY column is hidden -->
+              <Border DockPanel.Dock="Top" Classes="inset" Padding="12,8" Margin="0,0,0,8" IsVisible="{Binding HasKeyHint}">
+                <DockPanel>
+                  <Button x:Name="ShowKeyChangesButton" DockPanel.Dock="Right" Content="Show key changes" Command="{Binding ShowKeyChangesCommand}" Margin="12,0,0,0" />
+                  <TextBlock x:Name="KeyHint" Text="{Binding KeyHint}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                </DockPanel>
+              </Border>
+
               <!-- The table (SEC-51), always in time order -->
-              <Grid DockPanel.Dock="Top" ColumnDefinitions="28,44,*,150,100,72,64,40,84,40" Margin="8,0,8,4">
+              <Grid DockPanel.Dock="Top" ColumnDefinitions="28,44,*,150,100,72,64,Auto,40,84,40" Margin="8,0,8,4">
                 <TextBlock Grid.Column="2" Classes="label" Text="LABEL" />
                 <TextBlock Grid.Column="3" Classes="label" Text="TYPE" />
                 <TextBlock Grid.Column="4" Classes="label" Text="START (S)" />
                 <TextBlock Grid.Column="5" Classes="label" Text="CHART BAR" />
                 <TextBlock Grid.Column="6" Classes="label" Text="BARS" />
-                <TextBlock Grid.Column="7" Classes="label" Text="CALL" ToolTip.Tip="What the guide said where Detect found the section; play it to check the start" />
+                <TextBlock Grid.Column="7" Classes="label" Text="KEY" Width="220" IsVisible="{Binding ShowKeys}"
+                           ToolTip.Tip="The key the stems are in for this section; Song key unless the song changes key" />
+                <TextBlock Grid.Column="8" Classes="label" Text="CALL" ToolTip.Tip="What the guide said where Detect found the section; play it to check the start" />
               </Grid>
               <TextBlock DockPanel.Dock="Top" Classes="meta" Margin="8" IsVisible="{Binding IsEmpty}" TextWrapping="Wrap"
                          Text="No sections yet. Press Detect from guide, or play the song and press M at each section." />
               <ListBox x:Name="SectionRows" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" Background="Transparent">
                 <ListBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:SectionRowViewModel">
-                    <Grid Classes="row" Classes.flash="{Binding Flash}" ColumnDefinitions="28,44,*,150,100,72,64,40,84,40">
+                    <Grid Classes="row" Classes.flash="{Binding Flash}" ColumnDefinitions="28,44,*,150,100,72,64,Auto,40,84,40">
                       <c:Icon Grid.Column="0" Glyph="warning" IconSize="16" IsVisible="{Binding NeedsReview}" VerticalAlignment="Center"
                               TextElement.Foreground="{DynamicResource state-warning}" ToolTip.Tip="Needs review" />
                       <Border Grid.Column="1" Classes="badge" Background="{Binding ColorToken, Converter={x:Static c:TokenBrushConverter.Instance}}">
@@ -1013,15 +1026,23 @@
                                FontFamily="{DynamicResource FontMono}" ToolTip.Tip="Seconds; snaps to the nearest bar" />
                       <TextBlock Grid.Column="5" Classes="mono" Text="{Binding ChartBarText}" VerticalAlignment="Center" />
                       <TextBlock Grid.Column="6" Classes="mono" Text="{Binding LengthText}" VerticalAlignment="Center" />
-                      <Button Grid.Column="7" Classes="ghost cell" Command="{Binding PlayCallCommand}" IsVisible="{Binding HasCall}"
+                      <StackPanel Grid.Column="7" Orientation="Horizontal" Spacing="6" Width="220" Margin="0,0,8,0"
+                                  IsVisible="{Binding $parent[ListBox].((vm:SectionsViewModel)DataContext).ShowKeys}">
+                        <ComboBox Classes="cell" Tag="section-key" ItemsSource="{Binding KeyChoices}" SelectedItem="{Binding KeyChoice}" Width="120"
+                                  AutomationProperties.Name="Section key" />
+                        <TextBlock Classes="meta" Text="{Binding KeyChangeText}" IsVisible="{Binding HasKeyChange}" VerticalAlignment="Center" />
+                        <Button Classes="cell" Content="{Binding UseHeardKeyLabel}" Command="{Binding UseHeardKeyCommand}" IsVisible="{Binding HasHeardKey}"
+                                ToolTip.Tip="The audio hears this section in another key" />
+                      </StackPanel>
+                      <Button Grid.Column="8" Classes="ghost cell" Command="{Binding PlayCallCommand}" IsVisible="{Binding HasCall}"
                               ToolTip.Tip="{Binding CallTip}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="Play the guide call">
                         <c:Icon Glyph="play" IconSize="14" />
                       </Button>
-                      <TextBlock Grid.Column="7" Classes="meta" Text="–" IsVisible="{Binding !HasCall}" VerticalAlignment="Center" HorizontalAlignment="Center"
+                      <TextBlock Grid.Column="8" Classes="meta" Text="–" IsVisible="{Binding !HasCall}" VerticalAlignment="Center" HorizontalAlignment="Center"
                                  ToolTip.Tip="{Binding CallTip}" />
-                      <Button Grid.Column="8" Classes="cell" Content="Playhead" Command="{Binding ToPlayheadCommand}"
+                      <Button Grid.Column="9" Classes="cell" Content="Playhead" Command="{Binding ToPlayheadCommand}"
                               ToolTip.Tip="Start this section at the playhead (nearest bar)" />
-                      <Button Grid.Column="9" Classes="ghost cell" Command="{Binding DeleteCommand}" ToolTip.Tip="Delete this section"
+                      <Button Grid.Column="10" Classes="ghost cell" Command="{Binding DeleteCommand}" ToolTip.Tip="Delete this section"
                               AutomationProperties.Name="Delete section">
                         <c:Icon Glyph="close" IconSize="14" />
                       </Button>

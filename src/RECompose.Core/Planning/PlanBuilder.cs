@@ -49,6 +49,10 @@ public sealed record PlanOptions
 
     /// <summary>The pitch class heard at <paramref name="semitones"/> from the original key, or null.</summary>
     internal int? PitchClassAt(int semitones) => OriginalKey?.Transpose(semitones).PitchClass;
+
+    /// <summary>The same for a section: its own key when it has one (a key change in the stems, M12), else the song's.</summary>
+    internal int? PitchClassAt(int semitones, Section section) =>
+        Key.TryParse(section.Key, out var own) ? own.Transpose(semitones).PitchClass : PitchClassAt(semitones);
 }
 
 /// <summary>
@@ -314,7 +318,7 @@ public static class PlanBuilder
             ToBar = bars,
             Transpose = entry?.Transpose ?? 0,
             KeyTotal = key,
-            SongPitchClass = options.PitchClassAt(key),
+            SongPitchClass = options.PitchClassAt(key, section.Section),
             MutedTrackIds = muted ?? [],
             Note = entry?.Note,
             Ending = entry?.Ending ?? EndingMode.Continue,
