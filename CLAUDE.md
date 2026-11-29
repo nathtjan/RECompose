@@ -17,7 +17,7 @@ Read `README.md` for the layout and build commands, `docs/adr/` for decisions, a
 
 ## Where things stand
 
-Milestones 0–11 are built (M11 is on its dev branch until merged); what is left is the known gaps in each milestone doc and the product owner's feedback. Start from `docs/milestones/M11-transport-control-and-timecode.md` (status, known gaps) and the handoff doc in the Claude project.
+Milestones 0–11 are built and on main; what is left is the known gaps in each milestone doc and the product owner's feedback. Start from `docs/milestones/M11-transport-control-and-timecode.md` (status, known gaps) and the handoff doc in the Claude project.
 
 - Two clocks: *plan time* is the engine position and the as-heard timeline; *source time* is stems, sections, M and review. Convert only through `SongPlan` (`SourceAt`, `PlanAt`, `Remap`).
 - `MainViewModel` owns the playhead (`PlanPositionSec`, `PositionSec`, `TimelinePosition`); never mix them.
