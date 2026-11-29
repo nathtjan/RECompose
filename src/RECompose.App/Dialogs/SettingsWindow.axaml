@@ -353,6 +353,36 @@
         </ScrollViewer>
       </TabItem>
 
+      <TabItem Header="Analysis">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" DataContext="{Binding Analysis}" x:DataType="vm:AnalysisSettingsViewModel">
+          <StackPanel Spacing="8" Margin="16,0,16,0">
+            <TextBlock Classes="title" Text="Smart analysis" />
+            <CheckBox x:Name="SmartAnalysisBox" IsChecked="{Binding Enabled}" Content="Listen for key, tempo and loudness in the audio" />
+            <TextBlock Classes="meta" TextWrapping="Wrap"
+                       Text="Off: RECompose uses only the file names, the click and the guide, as before. Values you accepted stay, and nothing found ever replaces a value you set by hand." />
+            <ItemsControl ItemsSource="{Binding Rows}" IsEnabled="{Binding Enabled}" Margin="0,6,0,0">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:AnalysisFeatureRow">
+                  <Grid ColumnDefinitions="200,140,*" ColumnSpacing="12" Margin="0,0,0,8">
+                    <TextBlock Classes="label" Text="{Binding Name}" VerticalAlignment="Center" />
+                    <ComboBox Grid.Column="1" ItemsSource="{Binding Choices}" SelectedItem="{Binding Selected}" HorizontalAlignment="Stretch"
+                              AutomationProperties.Name="{Binding Name}" />
+                    <TextBlock Grid.Column="2" Classes="meta" Text="{Binding Applies}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Grid ColumnDefinitions="200,140,*" ColumnSpacing="12" IsEnabled="{Binding Enabled}">
+              <TextBlock Classes="label" Text="LOUDNESS TARGET" VerticalAlignment="Center" />
+              <ComboBox Grid.Column="1" ItemsSource="{Binding Targets}" SelectedItem="{Binding Target}" HorizontalAlignment="Stretch" AutomationProperties.Name="Loudness target" />
+              <TextBlock Grid.Column="2" Classes="meta" Text="The level stays at least 1 dB under full scale." TextWrapping="Wrap" VerticalAlignment="Center" />
+            </Grid>
+            <TextBlock Classes="meta" TextWrapping="Wrap" Text="Suggest shows what the audio says in the SONG tab and changes nothing until you accept it. Each song can turn analysis off in its SONG tab." />
+            <Button Content="Re-analyse songs" Command="{Binding ReanalyseCommand}" HorizontalAlignment="Left" ToolTip.Tip="Listen to every song again with these settings" />
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
       <TabItem Header="Storage">
         <StackPanel Spacing="10" Margin="16,0,16,0">
           <TextBlock Classes="title" Text="Storage" />

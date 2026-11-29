@@ -819,7 +819,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         if (_engine is { } engine)
         {
             var mix = model.MixPresets.FirstOrDefault(p => p.Id == entry?.MixPresetId) ?? model.DefaultMix;
-            loaded = await engine.LoadSongAsync(model.Id, BuildEngineTracks(model, mix), mix.MasterGainDb, startFrame);
+            loaded = await engine.LoadSongAsync(model.Id, BuildEngineTracks(model, mix), mix.MasterGainDb + (model.LoudnessOffsetDb ?? 0), startFrame);
             NoteRendersLoaded(model);
         }
 
@@ -843,7 +843,11 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     private void BindSong(Song model, LoadedSong? loaded, ServiceEntry? entry = null, string? serviceId = null)
     {
         _loadedServiceId = entry is null ? null : serviceId;
-        var vm = new SongViewModel(model, loaded, Outputs, entry);
+        var vm = new SongViewModel(model, loaded, Outputs, entry)
+        {
+            AnalysisSettings = () => _settings.Analysis,
+            ChangeAnalysis = SetSongAnalysis,
+        };
         foreach (var track in vm.Tracks)
         {
             track.Changed += OnTrackChanged;
@@ -1394,6 +1398,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             BeatsPerBar = meter.BeatsPerBar,
             BeatUnit = meter.BeatUnit,
             OriginalKey = key,
+            KeySource = key == old.OriginalKey ? old.KeySource : KeySource.Manual,
             FirstDownbeatSec = downbeat,
             TempoAssumed = false,
             UpdatedAt = DateTimeOffset.UtcNow,

@@ -81,8 +81,29 @@ public sealed class TrackViewModel : ObservableObject
         ? "−∞"
         : _gainDb.ToString("+0.0;−0.0;0.0", CultureInfo.InvariantCulture);
 
-    /// <summary>The gain to send to the engine: −100 dB (silence) at the bottom stop.</summary>
-    public double EngineGainDb => _gainDb <= MinimumDb ? -100 : _gainDb;
+    /// <summary>The gain to send to the engine: −100 dB (silence) at the bottom stop; the master adds the loudness offset.</summary>
+    public double EngineGainDb => _gainDb <= MinimumDb ? -100 : _gainDb + _levelOffsetDb;
+
+    private double _levelOffsetDb;
+
+    /// <summary>The master strip's loudness matching offset (M12), on top of the fader; 0 = none.</summary>
+    public double LevelOffsetDb
+    {
+        get => _levelOffsetDb;
+        set
+        {
+            if (Set(ref _levelOffsetDb, value))
+            {
+                OnPropertyChanged(nameof(OffsetText));
+                OnPropertyChanged(nameof(HasOffset));
+            }
+        }
+    }
+
+    public bool HasOffset => Math.Abs(_levelOffsetDb) > 0.05;
+
+    /// <summary>"Matched −3.2 dB".</summary>
+    public string OffsetText => HasOffset ? "Matched " + Core.Analysis.AnalysisText.Db(_levelOffsetDb) : string.Empty;
 
     public bool Mute
     {

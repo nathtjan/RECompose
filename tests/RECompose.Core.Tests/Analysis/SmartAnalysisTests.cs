@@ -1,0 +1,348 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Text.Json;
+using RECompose.Core.Analysis;
+using RECompose.Core.Library;
+using RECompose.Core.Music;
+using RECompose.Core.Persistence;
+
+namespace RECompose.Core.Tests.Analysis;
+
+// Milestone 12: the switches, key detection on synthetic chroma and tempo on synthetic onset envelopes.
+public class SmartAnalysisTests
+{
+    private static Song NewSong(Func<Song, Song>? change = null)
+    {
+        var song = new Song { Id = "s1", Title = "Song", Source = new SongSource { Path = "x" }, TempoAssumed = true, TempoSource = TempoSource.Assumed };
+        return change is null ? song : change(song);
+    }
+
+    // ---- The policy ------------------------------------------------------------------------------
+
+    public static TheoryData<AnalysisMode, FieldSource, AnalysisDecision> KeyTable => new()
+    {
+        { AnalysisMode.Off, FieldSource.Unknown, AnalysisDecision.Skip },
+        { AnalysisMode.Off, FieldSource.Manual, AnalysisDecision.Skip },
+        { AnalysisMode.Suggest, FieldSource.Unknown, AnalysisDecision.Suggest },
+        { AnalysisMode.Suggest, FieldSource.FileName, AnalysisDecision.Suggest },
+        { AnalysisMode.Suggest, FieldSource.Manual, AnalysisDecision.Suggest },
+        { AnalysisMode.Apply, FieldSource.Unknown, AnalysisDecision.Apply },
+        { AnalysisMode.Apply, FieldSource.Assumed, AnalysisDecision.Apply },
+        { AnalysisMode.Apply, FieldSource.Detected, AnalysisDecision.Apply },
+        { AnalysisMode.Apply, FieldSource.FileName, AnalysisDecision.Suggest },
+        { AnalysisMode.Apply, FieldSource.Manual, AnalysisDecision.Suggest },
+    };
+
+    [Theory]
+    [MemberData(nameof(KeyTable))]
+    public void A_detection_never_replaces_a_name_or_a_hand_set_value(AnalysisMode mode, FieldSource source, AnalysisDecision expected)
+    {
+        var settings = new AnalysisSettings { Key = mode, Tempo = mode };
+        Assert.Equal(expected, AnalysisPolicy.Decide(settings, NewSong(), AnalysisFeature.Key, source));
+        Assert.Equal(expected, AnalysisPolicy.Decide(settings, NewSong(), AnalysisFeature.Tempo, source));
+    }
+
+    [Theory]
+    [InlineData(AnalysisMode.Suggest)]
+    [InlineData(AnalysisMode.Apply)]
+    public void The_click_always_wins_over_a_tempo_from_the_audio(AnalysisMode mode) =>
+        Assert.Equal(AnalysisDecision.Skip, AnalysisPolicy.Decide(new AnalysisSettings { Tempo = mode }, NewSong(), AnalysisFeature.Tempo, FieldSource.Click));
+
+    [Fact]
+    public void The_master_switch_turns_every_feature_off()
+    {
+        var all = Enum.GetValues<AnalysisFeature>().Aggregate(new AnalysisSettings(), (s, f) => s.With(f, AnalysisMode.Apply));
+        Assert.All(Enum.GetValues<AnalysisFeature>(), f => Assert.NotEqual(AnalysisMode.Off, AnalysisPolicy.Mode(all, NewSong(), f)));
+
+        var off = all with { Enabled = false };
+        Assert.All(Enum.GetValues<AnalysisFeature>(), f =>
+        {
+            Assert.Equal(AnalysisMode.Off, AnalysisPolicy.Mode(off, NewSong(), f));
+            Assert.False(AnalysisPolicy.Runs(off, NewSong(), f));
+            Assert.Equal(AnalysisDecision.Skip, AnalysisPolicy.Decide(off, NewSong(), f, FieldSource.Unknown));
+        });
+    }
+
+    [Fact]
+    public void A_song_set_to_off_skips_every_feature_and_its_own_overrides_only_theirs()
+    {
+        var all = Enum.GetValues<AnalysisFeature>().Aggregate(new AnalysisSettings(), (s, f) => s.With(f, AnalysisMode.Suggest));
+        var songOff = NewSong(s => s with { Analysis = new SongAnalysisOverrides { Off = true } });
+        Assert.All(Enum.GetValues<AnalysisFeature>(), f => Assert.Equal(AnalysisMode.Off, AnalysisPolicy.Mode(all, songOff, f)));
+
+        var keyOff = NewSong(s => s with { Analysis = new SongAnalysisOverrides { KeyOff = true } });
+        Assert.Equal(AnalysisMode.Off, AnalysisPolicy.Mode(all, keyOff, AnalysisFeature.Key));
+        Assert.Equal(AnalysisMode.Suggest, AnalysisPolicy.Mode(all, keyOff, AnalysisFeature.Tempo));
+
+        var tempoOff = NewSong(s => s with { Analysis = new SongAnalysisOverrides { TempoOff = true } });
+        Assert.Equal(AnalysisMode.Off, AnalysisPolicy.Mode(all, tempoOff, AnalysisFeature.Tempo));
+        Assert.Equal(AnalysisMode.Off, AnalysisPolicy.Mode(all, tempoOff, AnalysisFeature.TempoMap));
+        Assert.Equal(AnalysisMode.Suggest, AnalysisPolicy.Mode(all, tempoOff, AnalysisFeature.Key));
+
+        var loudOff = NewSong(s => s with { Analysis = new SongAnalysisOverrides { LoudnessOff = true } });
+        Assert.Equal(AnalysisMode.Off, AnalysisPolicy.Mode(all, loudOff, AnalysisFeature.Loudness));
+        Assert.Equal(AnalysisMode.Suggest, AnalysisPolicy.Mode(all, loudOff, AnalysisFeature.Key));
+    }
+
+    [Theory]
+    [InlineData(AnalysisFeature.Sections)]
+    [InlineData(AnalysisFeature.Transitions)]
+    [InlineData(AnalysisFeature.SingerRange)]
+    public void Some_features_only_ever_suggest(AnalysisFeature feature)
+    {
+        var settings = new AnalysisSettings().With(feature, AnalysisMode.Apply);
+        Assert.Equal(AnalysisMode.Suggest, AnalysisPolicy.Mode(settings, NewSong(), feature));
+        Assert.Equal(AnalysisDecision.Suggest, AnalysisPolicy.Decide(settings, NewSong(), feature, FieldSource.Unknown));
+    }
+
+    [Fact]
+    public void The_defaults_suggest_key_and_tempo_and_leave_loudness_and_tempo_maps_off()
+    {
+        var d = new AnalysisSettings();
+        Assert.True(d.Enabled);
+        Assert.Equal(AnalysisMode.Suggest, d.Key);
+        Assert.Equal(AnalysisMode.Suggest, d.Tempo);
+        Assert.Equal(AnalysisMode.Off, d.TempoMap);
+        Assert.Equal(AnalysisMode.Off, d.Loudness);
+        Assert.Equal(AnalysisMode.Off, d.SingerRange);
+        Assert.Equal(-16, d.LoudnessTargetLufs);
+    }
+
+    [Fact]
+    public void Field_sources_follow_the_song()
+    {
+        Assert.Equal(FieldSource.Unknown, AnalysisPolicy.KeyField(NewSong()));
+        Assert.Equal(FieldSource.FileName, AnalysisPolicy.KeyField(NewSong(s => s with { OriginalKey = "F" })));
+        Assert.Equal(FieldSource.Manual, AnalysisPolicy.KeyField(NewSong(s => s with { OriginalKey = "F", KeySource = KeySource.Manual })));
+        Assert.Equal(FieldSource.Manual, AnalysisPolicy.KeyField(NewSong(s => s with { KeySource = KeySource.Manual })));
+        Assert.Equal(FieldSource.Detected, AnalysisPolicy.KeyField(NewSong(s => s with { OriginalKey = "E", KeySource = KeySource.Detected })));
+
+        Assert.Equal(FieldSource.Assumed, AnalysisPolicy.TempoField(NewSong()));
+        Assert.Equal(FieldSource.Click, AnalysisPolicy.TempoField(NewSong(s => s with { TempoSource = TempoSource.Click, TempoAssumed = false })));
+        Assert.Equal(FieldSource.FileName, AnalysisPolicy.TempoField(NewSong(s => s with { TempoSource = TempoSource.FileName, TempoAssumed = false })));
+        Assert.Equal(FieldSource.Manual, AnalysisPolicy.TempoField(NewSong(s => s with { TempoSource = TempoSource.Manual, TempoAssumed = false })));
+    }
+
+    [Fact]
+    public void Clear_detected_values_puts_back_the_name_key_and_the_assumed_grid()
+    {
+        var song = NewSong(s => s with { OriginalKey = "F" });
+        var accepted = AnalysisPolicy.AcceptKey(song, new KeyAnalysis { Key = "E", Confidence = 0.9 });
+        accepted = AnalysisPolicy.AcceptKey(accepted, new KeyAnalysis { Key = "Eb", Confidence = 0.8 }); // re-analysed
+        accepted = AnalysisPolicy.AcceptTempo(accepted, new TempoAnalysis { Bpm = 74, BeatsPerBar = 4, FirstDownbeatSec = 0.4 });
+        accepted = AnalysisPolicy.AcceptTempo(accepted, new TempoAnalysis { Bpm = 75, BeatsPerBar = 4, FirstDownbeatSec = 0.41 });
+        Assert.Equal("Eb", accepted.OriginalKey);
+        Assert.Equal(KeySource.Detected, accepted.KeySource);
+        Assert.Equal(75, accepted.Bpm);
+        Assert.Equal(TempoSource.Detected, accepted.TempoSource);
+        Assert.True(AnalysisPolicy.HasDetected(accepted));
+
+        var cleared = AnalysisPolicy.ClearDetected(accepted with { LoudnessOffsetDb = -3, StartSec = 0.5 });
+        Assert.Equal("F", cleared.OriginalKey);
+        Assert.Equal(KeySource.FileName, cleared.KeySource);
+        Assert.Equal(120, cleared.Bpm);
+        Assert.Equal(0, cleared.FirstDownbeatSec);
+        Assert.Equal(TempoSource.Assumed, cleared.TempoSource);
+        Assert.True(cleared.TempoAssumed);
+        Assert.Null(cleared.LoudnessOffsetDb);
+        Assert.Null(cleared.StartSec);
+        Assert.False(AnalysisPolicy.HasDetected(cleared));
+    }
+
+    [Fact]
+    public void Clear_detected_values_leaves_a_song_without_detections_alone()
+    {
+        var song = NewSong(s => s with { OriginalKey = "G", KeySource = KeySource.Manual, TempoSource = TempoSource.Manual, Bpm = 90 });
+        Assert.Same(song, AnalysisPolicy.ClearDetected(song));
+    }
+
+    [Fact]
+    public void An_older_file_loads_with_no_detected_values_and_the_default_switches()
+    {
+        const string json = """
+            {"schemaVersion":2,"id":"old","title":"Old","source":{"type":"folder","path":"x"},"originalKey":"Bb","bpm":72,"tempoSource":"FileName"}
+            """;
+        var song = JsonSerializer.Deserialize(json, RecomposeJsonContext.Default.Song)!.Normalized();
+        Assert.Equal(KeySource.FileName, song.KeySource);
+        Assert.Null(song.KeyAnalysis);
+        Assert.Null(song.TempoAnalysis);
+        Assert.Null(song.Analysis);
+        Assert.Null(song.LoudnessOffsetDb);
+        Assert.Equal(FieldSource.FileName, AnalysisPolicy.KeyField(song));
+
+        var settings = JsonSerializer.Deserialize("""{"schemaVersion":2}""", RecomposeJsonContext.Default.AppSettings)!;
+        Assert.Null(settings.Analysis);
+        Assert.Equal(AnalysisMode.Suggest, AnalysisPolicy.Mode(settings.Analysis, song, AnalysisFeature.Key));
+
+        var roundTrip = JsonSerializer.Deserialize(JsonSerializer.Serialize(AnalysisPolicy.AcceptKey(song, new KeyAnalysis { Key = "A" }), RecomposeJsonContext.Default.Song), RecomposeJsonContext.Default.Song)!;
+        Assert.Equal(KeySource.Detected, roundTrip.KeySource);
+        Assert.Equal("Bb", roundTrip.KeyAnalysis!.ReplacedKey);
+    }
+
+    // ---- Key detection ---------------------------------------------------------------------------
+
+    /// <summary>Chroma frames of chords, each held for <paramref name="frames"/> frames: chord tones, their fifths (overtones) and a little noise.</summary>
+    internal static List<float[]> Chords(IEnumerable<int[]> chords, int frames = 20)
+    {
+        var random = new Random(7);
+        var result = new List<float[]>();
+        foreach (var chord in chords)
+        {
+            for (var f = 0; f < frames; f++)
+            {
+                var frame = new float[12];
+                for (var pc = 0; pc < 12; pc++)
+                    frame[pc] = 0.03f + (float)random.NextDouble() * 0.03f;
+                foreach (var note in chord)
+                {
+                    frame[note % 12] += 1;
+                    frame[(note + 7) % 12] += 0.15f;
+                }
+                result.Add(frame);
+            }
+        }
+        return result;
+    }
+
+    private static int[] Triad(int root, bool minor) => [root, root + (minor ? 3 : 4), root + 7];
+
+    /// <summary>I–IV–V–I (major) or i–iv–V–i (minor, with the leading tone) four times.</summary>
+    internal static List<float[]> Progression(Key key)
+    {
+        var t = key.PitchClass;
+        var minor = key.Mode == KeyMode.Minor;
+        var bar = new[] { Triad(t, minor), Triad(t + 5, minor), Triad(t + 7, false), Triad(t, minor) };
+        return Chords(Enumerable.Repeat(bar, 4).SelectMany(b => b));
+    }
+
+    public static TheoryData<int, KeyMode> AllKeys()
+    {
+        var data = new TheoryData<int, KeyMode>();
+        for (var pc = 0; pc < 12; pc++)
+        {
+            data.Add(pc, KeyMode.Major);
+            data.Add(pc, KeyMode.Minor);
+        }
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(AllKeys))]
+    public void Key_of_a_progression_in_each_of_the_24_keys(int tonic, KeyMode mode)
+    {
+        var key = new Key(tonic, mode);
+        var result = KeyDetect.Detect(Progression(key));
+        Assert.NotNull(result);
+        Assert.Equal(key, result.Key);
+        Assert.False(result.NeedsReview);
+        Assert.InRange(result.Confidence, 0.3, 1);
+    }
+
+    [Fact]
+    public void Silence_has_no_key() =>
+        Assert.Null(KeyDetect.Detect(Enumerable.Range(0, 50).Select(_ => new float[12]).ToList()));
+
+    [Fact]
+    public void A_last_chorus_up_a_tone_shows_as_a_section_key()
+    {
+        var g = Progression(new Key(7));
+        var a = Progression(new Key(9));
+        var chroma = g.Concat(g).Concat(g).Concat(a).ToList(); // 96 s in G, then 32 s in A
+        var songKey = KeyDetect.Detect(chroma)!.Key;
+        Assert.Equal(new Key(7), songKey);
+
+        var sections = new[] { ("v1", 0.0, 32.0), ("c1", 32.0, 64.0), ("v2", 64.0, 96.0), ("c2", 96.0, 128.0), ("tag", 124.0, 128.0) };
+        var keys = KeyDetect.SectionKeys(chroma, sections, songKey);
+        Assert.Equal(new Dictionary<string, Key> { ["c2"] = new Key(9) }, keys);
+    }
+
+    // ---- Tempo -----------------------------------------------------------------------------------
+
+    /// <summary>
+    /// The engine's envelope of a drum loop: kick on 1 and the and of 2, snare on 2 and 4, hi-hat on the eighths, starting at
+    /// <paramref name="startSec"/>, with a little noise.
+    /// </summary>
+    internal static (float[] Flux, float[] Low) Loop(double bpm, double startSec = 0.37, double seconds = 60, Func<double, double>? beatAt = null)
+    {
+        var frames = (int)(seconds * TempoEstimate.Rate);
+        var flux = new float[frames];
+        var low = new float[frames];
+        var random = new Random(3);
+        for (var i = 0; i < frames; i++)
+            flux[i] = (float)(random.NextDouble() * 0.05);
+
+        void Hit(double sec, float f, float l)
+        {
+            var x = sec * TempoEstimate.Rate;
+            var i = (int)Math.Floor(x);
+            var frac = (float)(x - i);
+            if (i < 0 || i + 1 >= frames)
+                return;
+            flux[i] += f * (1 - frac);
+            flux[i + 1] += f * frac;
+            low[i] += l * (1 - frac);
+            low[i + 1] += l * frac;
+        }
+
+        beatAt ??= b => startSec + b * 60 / bpm;
+        for (var eighth = 0; beatAt(eighth / 2.0) < seconds; eighth++)
+        {
+            var t = beatAt(eighth / 2.0);
+            var inBar = eighth % 8;
+            if (inBar is 0 or 3)
+                Hit(t, 1.0f, 1.0f);
+            else if (inBar is 2 or 6)
+                Hit(t, 0.8f, 0.05f);
+            Hit(t, 0.25f, 0f);
+        }
+        return (flux, low);
+    }
+
+    public static TheoryData<double> Tempos => [60, 66.5, 72, 80, 90, 100, 110.25, 120, 128, 140, 150, 160, 172, 180];
+
+    [Theory]
+    [MemberData(nameof(Tempos))]
+    public void Tempo_and_first_downbeat_of_a_drum_loop(double bpm)
+    {
+        var (flux, low) = Loop(bpm);
+        var result = TempoEstimate.Estimate(flux, low);
+        Assert.NotNull(result);
+        Assert.Equal(4, result.BeatsPerBar);
+        if (Math.Abs(result.Bpm - bpm) <= 0.5)
+        {
+            Assert.InRange(result.FirstDownbeatSec, 0.34, 0.40);
+            return;
+        }
+
+        // Half or double is a fair hearing of a loop; it must then be flagged with the other tempo.
+        Assert.True(result.NeedsReview, $"{result.Bpm} BPM for a {bpm} BPM loop, not flagged");
+        Assert.InRange(result.AlternativeBpm ?? 0, bpm - 0.5, bpm + 0.5);
+    }
+
+    [Theory]
+    [InlineData(74)]
+    [InlineData(96)]
+    [InlineData(120)]
+    public void Tempo_of_a_loop_in_the_usual_worship_range_is_not_halved_or_doubled(double bpm)
+    {
+        var (flux, low) = Loop(bpm);
+        var result = TempoEstimate.Estimate(flux, low)!;
+        Assert.InRange(result.Bpm, bpm - 0.5, bpm + 0.5);
+    }
+
+    [Fact]
+    public void A_steady_pulse_with_no_accents_is_flagged_for_review_when_half_or_double_fits()
+    {
+        // Only hats: every eighth the same. 90 BPM or 180 BPM are equally good answers.
+        var frames = 6000;
+        var flux = new float[frames];
+        for (var t = 0.2; t < 60; t += 60 / 180.0)
+            flux[(int)Math.Round(t * 100)] += 1;
+        var result = TempoEstimate.Estimate(flux, new float[frames]);
+        Assert.NotNull(result);
+        Assert.True(result.NeedsReview, $"{result.Bpm} BPM, alternative {result.AlternativeBpm}");
+        Assert.NotNull(result.AlternativeBpm);
+    }
+
+    [Fact]
+    public void Silence_has_no_tempo() => Assert.Null(TempoEstimate.Estimate(new float[6000], new float[6000]));
+}

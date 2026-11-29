@@ -1178,6 +1178,8 @@
                         <DockPanel>
                           <TextBlock DockPanel.Dock="Top" Text="MASTER" FontWeight="Bold" />
                           <TextBlock DockPanel.Dock="Top" Classes="meta" Text="All outputs" />
+                          <TextBlock DockPanel.Dock="Bottom" x:Name="MasterOffset" Classes="meta" Text="{Binding OffsetText}" IsVisible="{Binding HasOffset}" HorizontalAlignment="Center"
+                                     ToolTip.Tip="Loudness matching, on top of the fader. Clear detected values in the SONG tab removes it." />
                           <TextBlock DockPanel.Dock="Bottom" Classes="mono" Text="{Binding GainText}" HorizontalAlignment="Center" Margin="0,0,0,32" />
                           <Grid ColumnDefinitions="*,10" Margin="0,6">
                             <Slider Grid.Column="0" Orientation="Vertical" Minimum="-60" Maximum="6" Value="{Binding GainDb}"
@@ -1196,7 +1198,7 @@
 
           <TabItem Header="SONG">
             <ScrollViewer>
-              <Grid ColumnDefinitions="Auto,320,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" Margin="16" >
+              <Grid ColumnDefinitions="Auto,320,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" Margin="16" >
                 <TextBlock Grid.Row="0" Grid.Column="0" Classes="label" Text="TITLE" VerticalAlignment="Center" Margin="0,0,16,8" />
                 <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding Song.TitleText}" Margin="0,0,0,8" />
                 <TextBlock Grid.Row="1" Grid.Column="0" Classes="label" Text="KEY" VerticalAlignment="Center" Margin="0,0,16,8" />
@@ -1213,7 +1215,25 @@
                   <Button Content="Re-analyse click" Command="{Binding ReanalyseClickCommand}" ToolTip.Tip="BPM, meter and first downbeat from the click track" />
                   <Button Content="Re-transcribe guide" Command="{Binding RetranscribeCommand}" ToolTip.Tip="Listen to the guide track again" />
                 </StackPanel>
-                <StackPanel Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="2" Spacing="4">
+                <!-- Milestone 12: what the audio says, and this song's own switches -->
+                <StackPanel Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="3" Spacing="6" Margin="0,0,0,16">
+                  <TextBlock Classes="label" Text="SMART ANALYSIS" />
+                  <TextBlock x:Name="AnalysisLine" Classes="meta" Text="{Binding Song.AnalysisLine}" IsVisible="{Binding Song.HasAnalysisLine}" TextWrapping="Wrap" />
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button x:Name="UseKeyButton" Content="{Binding Song.UseKeyLabel}" Command="{Binding AcceptKeyCommand}" IsVisible="{Binding Song.CanUseKey}" />
+                    <Button x:Name="UseTempoButton" Content="{Binding Song.UseTempoLabel}" Command="{Binding AcceptTempoCommand}" IsVisible="{Binding Song.CanUseTempo}" />
+                    <Button x:Name="ClearDetectedButton" Content="Clear detected values" Command="{Binding ClearDetectedCommand}"
+                            ToolTip.Tip="Key, tempo, level and trim go back to the file name, the click or assumed" />
+                    <Button x:Name="ReanalyseSmartButton" Content="Re-analyse" Command="{Binding ReanalyseSmartCommand}" ToolTip.Tip="Listen for key, tempo and loudness again" />
+                  </StackPanel>
+                  <StackPanel Orientation="Horizontal" Spacing="16" IsEnabled="{Binding Song.AnalysisEnabled}">
+                    <CheckBox x:Name="SongAnalysisOff" Content="Off for this song" IsChecked="{Binding Song.AnalysisOff}" />
+                    <CheckBox Content="Key off" IsChecked="{Binding Song.KeyAnalysisOff}" IsEnabled="{Binding !Song.AnalysisOff}" />
+                    <CheckBox Content="Tempo off" IsChecked="{Binding Song.TempoAnalysisOff}" IsEnabled="{Binding !Song.AnalysisOff}" />
+                    <CheckBox Content="Loudness off" IsChecked="{Binding Song.LoudnessAnalysisOff}" IsEnabled="{Binding !Song.AnalysisOff}" />
+                  </StackPanel>
+                </StackPanel>
+                <StackPanel Grid.Row="7" Grid.Column="0" Grid.ColumnSpan="2" Spacing="4">
                   <TextBlock Classes="label" Text="SOURCE FOLDER" />
                   <TextBlock Classes="mono" Text="{Binding Song.SourceFolder}" TextWrapping="Wrap" />
                 </StackPanel>

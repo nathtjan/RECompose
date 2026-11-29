@@ -130,7 +130,7 @@ public sealed partial class MainViewModel
             else if (!ReferenceEquals(_nextEntry, next) || _nextStamp != song.UpdatedAt || _nextLoaded is null)
             {
                 var mix = song.MixPresets.FirstOrDefault(p => p.Id == next.MixPresetId) ?? song.DefaultMix;
-                var loaded = await engine.LoadNextSongAsync(song.Id, BuildEngineTracks(song, mix), mix.MasterGainDb);
+                var loaded = await engine.LoadNextSongAsync(song.Id, BuildEngineTracks(song, mix), mix.MasterGainDb + (song.LoudnessOffsetDb ?? 0));
                 if (version != _nextVersion)
                     return; // a newer refresh took over while this one was loading
                 var plan = EntryPlan.Build(next, song);

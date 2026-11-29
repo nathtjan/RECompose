@@ -13,6 +13,7 @@ public enum SettingsTab
     Midi,
     Timecode,
     Assistant,
+    Analysis,
     Storage,
     Updates,
 }
@@ -31,7 +32,10 @@ public sealed class SettingsViewModel : ObservableObject
         Audio = audio;
         _selectedIndex = (int)tab;
         OpenDataFolderCommand = new RelayCommand(() => SystemShell.Open(main.DataRoot));
+        Analysis = new AnalysisSettingsViewModel(main);
     }
+
+    public AnalysisSettingsViewModel Analysis { get; }
 
     /// <summary>The updates tab binds the app's update state directly.</summary>
     public MainViewModel Main { get; }

@@ -30,12 +30,77 @@ public interface IAnalysisTools
     Task<TranscriptResult> TranscribeAsync(string file, string model, string prompt, IProgress<double>? progress = null, CancellationToken ct = default);
 }
 
+/// <summary>A file in an analysis mix and its level in dB.</summary>
+public sealed record MixFile(string File, double GainDb = 0);
+
+/// <summary>What <c>recompose-engine chroma</c> heard: energy per pitch class (C first) in <see cref="HopSec"/> frames.</summary>
+public sealed record ChromaResult(bool Ok, string? Problem, double HopSec, IReadOnlyList<float[]> Chroma);
+
+/// <summary>What <c>recompose-engine envelope</c> heard: onset strength at 100 frames a second, whole band and below 150 Hz.</summary>
+public sealed record EnvelopeResult(bool Ok, string? Problem, IReadOnlyList<float> Flux, IReadOnlyList<float> Low);
+
+/// <summary>What <c>recompose-engine loudness</c> measured: EBU R128 integrated loudness and true peak.</summary>
+public sealed record LoudnessResult(bool Ok, string? Problem, double IntegratedLufs, double TruePeakDb);
+
+/// <summary>The smart analysis jobs of milestone 12.</summary>
+public interface ISmartAnalysisTools
+{
+    Task<ChromaResult> ChromaAsync(IReadOnlyList<MixFile> files, CancellationToken ct = default);
+
+    Task<EnvelopeResult> EnvelopeAsync(IReadOnlyList<MixFile> files, CancellationToken ct = default);
+
+    Task<LoudnessResult> LoudnessAsync(IReadOnlyList<MixFile> files, CancellationToken ct = default);
+}
+
 /// <summary>
 /// Runs the engine's one-shot tool modes in short-lived processes at low priority, so
 /// decoding for import never shares a process with playback (PB-92).
 /// </summary>
-public sealed class EngineTools(string executablePath) : IAnalysisTools
+public sealed class EngineTools(string executablePath) : IAnalysisTools, ISmartAnalysisTools
 {
+    private static List<string> MixArguments(string mode, IReadOnlyList<MixFile> files)
+    {
+        var args = new List<string> { mode };
+        foreach (var f in files)
+        {
+            if (Math.Abs(f.GainDb) > 1e-6)
+                args.AddRange(["--gain", f.GainDb.ToString("0.###", CultureInfo.InvariantCulture)]);
+            args.Add(f.File);
+        }
+        return args;
+    }
+
+    private static float[] Floats(JsonNode? node) =>
+        node is JsonArray a ? a.Select(v => (float?)(double?)v ?? 0f).ToArray() : [];
+
+    public async Task<ChromaResult> ChromaAsync(IReadOnlyList<MixFile> files, CancellationToken ct = default)
+    {
+        var (exitCode, output) = await RunAsync(MixArguments("chroma", files), captureOutput: true, ct).ConfigureAwait(false);
+        var o = ParseObject(output);
+        if (o is null || !((bool?)o["ok"] ?? false))
+            return new ChromaResult(false, Problem(o, exitCode), 0, []);
+        var frames = o["chroma"] is JsonArray rows ? rows.Select(Floats).Where(f => f.Length == 12).ToList() : [];
+        return new ChromaResult(true, null, (double?)o["hopSec"] ?? 0.1, frames);
+    }
+
+    public async Task<EnvelopeResult> EnvelopeAsync(IReadOnlyList<MixFile> files, CancellationToken ct = default)
+    {
+        var (exitCode, output) = await RunAsync(MixArguments("envelope", files), captureOutput: true, ct).ConfigureAwait(false);
+        var o = ParseObject(output);
+        return o is null || !((bool?)o["ok"] ?? false)
+            ? new EnvelopeResult(false, Problem(o, exitCode), [], [])
+            : new EnvelopeResult(true, null, Floats(o["flux"]), Floats(o["low"]));
+    }
+
+    public async Task<LoudnessResult> LoudnessAsync(IReadOnlyList<MixFile> files, CancellationToken ct = default)
+    {
+        var (exitCode, output) = await RunAsync(MixArguments("loudness", files), captureOutput: true, ct).ConfigureAwait(false);
+        var o = ParseObject(output);
+        return o is null || !((bool?)o["ok"] ?? false)
+            ? new LoudnessResult(false, Problem(o, exitCode), 0, 0)
+            : new LoudnessResult(true, null, (double?)o["integratedLufs"] ?? -70, (double?)o["truePeakDb"] ?? -120);
+    }
+
     public string ExecutablePath { get; } = executablePath;
 
     public static EngineTools Default() => new(EnginePaths.DefaultExecutablePath());

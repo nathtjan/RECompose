@@ -44,7 +44,61 @@ public enum TempoSource
     Click,
     Manual,
     Assumed,
+
+    /// <summary>From the audio by smart analysis (M12).</summary>
+    Detected,
 }
+
+/// <summary>Where the song's key came from (M12). A key typed or chosen by hand is never replaced by a detection.</summary>
+public enum KeySource
+{
+    FileName,
+    Manual,
+    Detected,
+}
+
+/// <summary>The key heard in the audio (M12).</summary>
+public sealed record KeyAnalysis
+{
+    /// <summary>Spelled as in DM-11 ("Bb", "F#m").</summary>
+    public required string Key { get; init; }
+
+    /// <summary>0…1.</summary>
+    public double Confidence { get; init; }
+
+    public bool NeedsReview { get; init; }
+
+    /// <summary>The key a detected key replaced, put back by Clear detected values.</summary>
+    public string? ReplacedKey { get; init; }
+
+    /// <summary>Sections in another key than the song's: section id → key.</summary>
+    public Dictionary<string, string>? SectionKeys { get; init; }
+}
+
+/// <summary>The grid a detected tempo replaced, put back by Clear detected values.</summary>
+public sealed record TempoBefore(double Bpm, int BeatsPerBar, double FirstDownbeatSec, TempoSource Source, bool Assumed, bool MeterAssumed);
+
+/// <summary>The tempo heard in the audio without a click track (M12).</summary>
+public sealed record TempoAnalysis
+{
+    public double Bpm { get; init; }
+    public int BeatsPerBar { get; init; } = 4;
+    public double FirstDownbeatSec { get; init; }
+
+    /// <summary>0…1.</summary>
+    public double Confidence { get; init; }
+
+    /// <summary>Half or double the tempo would fit almost as well.</summary>
+    public bool NeedsReview { get; init; }
+
+    /// <summary>Half or double the tempo, when it fits almost as well.</summary>
+    public double? AlternativeBpm { get; init; }
+
+    public TempoBefore? Replaced { get; init; }
+}
+
+/// <summary>EBU R128 loudness of the song's music tracks (M12).</summary>
+public sealed record LoudnessAnalysis(double IntegratedLufs, double TruePeakDb);
 
 /// <summary>A library song: stems, metadata, written sections, variants and analysis (DM-10).</summary>
 public sealed record Song
@@ -62,6 +116,23 @@ public sealed record Song
 
     /// <summary>Key of the stems, spelled as in DM-11 ("Bb", "F#m"), or null if unknown.</summary>
     public string? OriginalKey { get; init; }
+
+    public KeySource KeySource { get; init; }
+
+    /// <summary>What smart analysis heard (M12); null when it hasn't run or is off.</summary>
+    public KeyAnalysis? KeyAnalysis { get; init; }
+    public TempoAnalysis? TempoAnalysis { get; init; }
+    public LoudnessAnalysis? Loudness { get; init; }
+
+    /// <summary>The level change that brings the song to the loudness target (M12); null = none.</summary>
+    public double? LoudnessOffsetDb { get; init; }
+
+    /// <summary>Where the song starts and ends after trimming silence (M12); null = the file's start and end.</summary>
+    public double? StartSec { get; init; }
+    public double? EndSec { get; init; }
+
+    /// <summary>The song's own smart analysis switches (M12); null follows the settings.</summary>
+    public global::RECompose.Core.Analysis.SongAnalysisOverrides? Analysis { get; init; }
 
     public double Bpm { get; init; } = 120;
     public int BeatsPerBar { get; init; } = 4;

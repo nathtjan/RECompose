@@ -12,6 +12,9 @@ namespace RECompose.Presentation.Services;
 /// <summary>The outcome of a click analysis, applied to the song by the caller (SEC-1).</summary>
 public sealed record ClickResult(ClickAnalysis Analysis, string LogLine);
 
+/// <summary>What smart analysis heard (M12); a null part didn't run or found nothing.</summary>
+public sealed record SmartResult(KeyAnalysis? Key, TempoAnalysis? Tempo, LoudnessAnalysis? Loudness, IReadOnlyList<string> Problems);
+
 /// <summary>
 /// The background analysis of milestone 2 (SL-54): click analysis and guide transcription,
 /// each in a short-lived engine process at low priority. Nothing here touches the UI; the
@@ -133,6 +136,85 @@ public sealed class AnalysisService(DataStore store, IAnalysisTools tools, Speec
             var (lo, hi) = p.Range(from, to);
             return Math.Max(Math.Abs(lo), Math.Abs(hi)) > 0.01;
         });
+    }
+
+    /// <summary>True when smart analysis would run anything for this song: with every feature off, no job starts.</summary>
+    public static bool SmartRuns(Song song, AnalysisSettings? settings) =>
+        AnalysisPolicy.Runs(settings, song, AnalysisFeature.Key)
+        || (AnalysisPolicy.Runs(settings, song, AnalysisFeature.Tempo) && ClickTrack(song) is null && AnalysisPolicy.TempoField(song) != FieldSource.Click)
+        || AnalysisPolicy.Runs(settings, song, AnalysisFeature.Loudness);
+
+    /// <summary>
+    /// Milestone 12: key, tempo and loudness from the audio, each only when the policy lets it run. Key uses the music
+    /// tracks without drums, tempo the drums when there are any (else all music), loudness the music at its mix levels.
+    /// Click and guide are left out.
+    /// </summary>
+    public async Task<SmartResult> SmartAsync(Song song, AnalysisSettings? settings, CancellationToken ct = default)
+    {
+        if (tools is not ISmartAnalysisTools smart)
+            return new SmartResult(null, null, null, ["Smart analysis needs the audio engine."]);
+
+        var music = song.Tracks.Where(t => t.Role == TrackRole.Music && !t.Hidden && File.Exists(t.File)).ToList();
+        if (music.Count == 0)
+            return new SmartResult(null, null, null, []);
+        var problems = new List<string>();
+        bool IsDrums(Track t) => t.Group is TrackGroups.Drums or TrackGroups.Percussion;
+
+        KeyAnalysis? key = null;
+        if (AnalysisPolicy.Runs(settings, song, AnalysisFeature.Key))
+        {
+            var pitched = music.Where(t => !IsDrums(t)).ToList();
+            var chroma = await smart.ChromaAsync((pitched.Count > 0 ? pitched : music).Select(t => new MixFile(t.File)).ToList(), ct).ConfigureAwait(false);
+            if (!chroma.Ok)
+                problems.Add($"The key couldn't be found: {chroma.Problem}");
+            else if (KeyDetect.Detect(chroma.Chroma) is { } found)
+            {
+                var spans = SectionList.Describe(song.Sections, song.Grid, song.DurationSec).Select(s => (s.Section.Id, s.StartSec, s.EndSec));
+                var changes = KeyDetect.SectionKeys(chroma.Chroma, spans, found.Key);
+                key = new KeyAnalysis
+                {
+                    Key = found.Key.ToString(),
+                    Confidence = found.Confidence,
+                    NeedsReview = found.NeedsReview,
+                    SectionKeys = changes.Count == 0 ? null : changes.ToDictionary(c => c.Key, c => c.Value.ToString()),
+                };
+            }
+        }
+
+        TempoAnalysis? tempo = null;
+        if (AnalysisPolicy.Runs(settings, song, AnalysisFeature.Tempo) && ClickTrack(song) is null && AnalysisPolicy.TempoField(song) != FieldSource.Click)
+        {
+            var drums = music.Where(IsDrums).ToList();
+            var envelope = await smart.EnvelopeAsync((drums.Count > 0 ? drums : music).Select(t => new MixFile(t.File)).ToList(), ct).ConfigureAwait(false);
+            if (!envelope.Ok)
+                problems.Add($"The tempo couldn't be found: {envelope.Problem}");
+            else if (TempoEstimate.Estimate(envelope.Flux, envelope.Low) is { } found)
+            {
+                tempo = new TempoAnalysis
+                {
+                    Bpm = found.Bpm,
+                    BeatsPerBar = found.BeatsPerBar,
+                    FirstDownbeatSec = found.FirstDownbeatSec,
+                    Confidence = found.Confidence,
+                    NeedsReview = found.NeedsReview,
+                    AlternativeBpm = found.AlternativeBpm,
+                };
+            }
+        }
+
+        LoudnessAnalysis? loudness = null;
+        if (AnalysisPolicy.Runs(settings, song, AnalysisFeature.Loudness))
+        {
+            var mix = song.DefaultMix;
+            var playing = music.Where(t => !mix.For(t.Id).Mute).Select(t => new MixFile(t.File, mix.For(t.Id).GainDb + mix.MasterGainDb)).ToList();
+            var measured = await smart.LoudnessAsync(playing.Count > 0 ? playing : music.Select(t => new MixFile(t.File)).ToList(), ct).ConfigureAwait(false);
+            if (!measured.Ok)
+                problems.Add($"The loudness couldn't be measured: {measured.Problem}");
+            else
+                loudness = new LoudnessAnalysis(measured.IntegratedLufs, measured.TruePeakDb);
+        }
+
+        return new SmartResult(key, tempo, loudness, problems);
     }
 
     /// <summary>SEC-14…17 on the song's transcript.</summary>

@@ -224,6 +224,9 @@ public sealed record AppSettings
 
     /// <summary>Settings › Assistant (AS-1); null in files written before milestone 9. The API key is in the OS credential store.</summary>
     public AssistantSettings? Assistant { get; init; }
+
+    /// <summary>Settings › Analysis (M12); null in older files = the defaults.</summary>
+    public RECompose.Core.Analysis.AnalysisSettings? Analysis { get; init; }
 }
 
 /// <summary>Settings › Assistant (AS-1).</summary>

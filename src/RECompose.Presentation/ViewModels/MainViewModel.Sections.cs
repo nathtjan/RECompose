@@ -89,6 +89,8 @@ public sealed partial class MainViewModel
 
         if (AnalysisService.GuideTrack(song) is not null && _analysis.Model.Available)
             await TranscribeGuideAsync(song.Id);
+
+        await SmartAnalyseAsync(song.Id, byHand: false);
     }
 
     /// <summary>One background job; progress that arrives after it finished is dropped.</summary>
@@ -336,8 +338,10 @@ public sealed partial class MainViewModel
             _song.SetModel(after, active.Id, active.Set);
             if (_song.Mix.Id != mixBefore)
                 ApplyMixPreset(); // an undo or a deleted preset changed the preset in use
+            else if (before.LoudnessOffsetDb != after.LoudnessOffsetDb)
+                SendTrack(_song.Master, "gain"); // loudness matching moved the master level
             RefreshMixPresets();
-            if (gridChanged)
+            if (gridChanged || before.OriginalKey != after.OriginalKey)
                 _song.ResetFields();
             Sections.Refresh();
             RefreshCues();

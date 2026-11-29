@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+using RECompose.Core.Analysis;
+using RECompose.Core.Library;
+using RECompose.Presentation.Mvvm;
+using RECompose.Presentation.Services;
+
+namespace RECompose.Presentation.ViewModels;
+
+/// <summary>
+/// Milestone 12 on the Prepare screen: key, tempo and loudness from the audio after the click and the guide, the SONG
+/// tab's suggestions, Accept, Clear detected values and the song's own switches. Every path asks
+/// <see cref="AnalysisPolicy"/>, so a switch set to Off stops the job before it starts.
+/// </summary>
+public sealed partial class MainViewModel
+{
+    public AnalysisSettings AnalysisNow => _settings.Analysis ?? new AnalysisSettings();
+
+    public RelayCommand AcceptKeyCommand => _acceptKey ??= new RelayCommand(AcceptKey, () => _song?.CanUseKey == true);
+    public RelayCommand AcceptTempoCommand => _acceptTempo ??= new RelayCommand(AcceptTempo, () => _song?.CanUseTempo == true);
+    public RelayCommand ClearDetectedCommand => _clearDetected ??= new RelayCommand(ClearDetected, () => _song?.CanClearDetected == true);
+    public RelayCommand ReanalyseSmartCommand => _reanalyseSmart ??= new RelayCommand(() => _song is { } s ? SmartAnalyseAsync(s.Id, byHand: true) : Task.CompletedTask, () => _song is not null);
+
+    private RelayCommand? _acceptKey, _acceptTempo, _clearDetected, _reanalyseSmart;
+
+    /// <summary>Settings › Analysis changed: saved, and the loaded song's suggestions follow at once.</summary>
+    internal void SetAnalysisSettings(AnalysisSettings settings)
+    {
+        UpdateSettings(s => s with { Analysis = settings });
+        _song?.RefreshAnalysis();
+        RaiseAnalysisCommands();
+    }
+
+    /// <summary>Settings › Analysis "Re-analyse songs": every library song the switches let run, one after another.</summary>
+    internal async Task ReanalyseAllSmartAsync()
+    {
+        foreach (var id in _allSongs.Select(s => s.Id).ToList())
+            await SmartAnalyseAsync(id, byHand: false);
+    }
+
+    /// <summary>
+    /// Key, tempo and loudness for one song, after the click and the guide and never while playing or in Perform (a
+    /// queued job waits). With every feature off for the song nothing runs and nothing is logged.
+    /// </summary>
+    internal async Task SmartAnalyseAsync(string songId, bool byHand)
+    {
+        if (CurrentSong(songId) is not { } song || !AnalysisService.SmartRuns(song, _settings.Analysis))
+        {
+            if (byHand)
+                ShowToast("Smart analysis is off for this song");
+            return;
+        }
+
+        while (IsPlaying || IsPerform)
+            await Task.Delay(TimeSpan.FromSeconds(2));
+
+        await RunJobAsync(songId, "Listening for key and tempo", async () =>
+        {
+            var settings = _settings.Analysis;
+            var result = await _analysis.SmartAsync(song, settings);
+            _ui.Post(() => ApplySmart(songId, result, settings, byHand));
+        });
+    }
+
+    private void ApplySmart(string songId, SmartResult result, AnalysisSettings? settings, bool byHand)
+    {
+        foreach (var problem in result.Problems)
+            AppLog.Write("Analysis", $"{CurrentSong(songId)?.Title ?? "Song"}: {problem}");
+        if (CurrentSong(songId) is not { } song)
+            return;
+
+        // The song may have changed while the job ran (a key typed by hand): merge against the newest copy.
+        var (stored, applied, lines) = AnalysisPolicy.Merge(song, settings, result.Key, result.Tempo, result.Loudness);
+        UpdateSong(songId, _ => stored);
+
+        var heard = AnalysisText.Summary(stored, settings).Line;
+        if (heard.Length > 0)
+            AppLog.Write("Analysis", $"{song.Title}: {heard}");
+
+        if (lines.Count > 0)
+        {
+            Commit($"{song.Title}: {string.Join(", ", lines)}", applied, []);
+            ShowToast(string.Join(" · ", lines), canUndo: true);
+        }
+        else if (byHand)
+            ShowToast(heard.Length > 0 ? heard : "Nothing new from the audio");
+
+        _song?.RefreshAnalysis();
+        RaiseAnalysisCommands();
+    }
+
+    private void AcceptKey()
+    {
+        if (_song?.Model is not { KeyAnalysis: { } analysis } song || _song.AnalysisSummary.KeyToUse is not { } key)
+            return;
+        Commit($"used key {key.ToDisplayString()} from the audio", AnalysisPolicy.AcceptKey(song, analysis with { Key = key.ToString() }), []);
+        AfterAnalysisEdit($"Key {key.ToDisplayString()} from the audio");
+    }
+
+    private void AcceptTempo()
+    {
+        if (_song?.Model is not { } song || _song.AnalysisSummary.TempoToUse is not { } tempo)
+            return;
+        var bpm = Core.Timing.Format.Bpm(tempo.Bpm);
+        Commit($"used {bpm} BPM from the audio", AnalysisPolicy.AcceptTempo(song, tempo), []);
+        AfterAnalysisEdit($"{bpm} BPM from the audio");
+    }
+
+    private void ClearDetected()
+    {
+        if (_song?.Model is not { } song || !AnalysisPolicy.HasDetected(song))
+            return;
+        Commit("cleared the detected values", AnalysisPolicy.ClearDetected(song), []);
+        AfterAnalysisEdit("Detected values cleared");
+    }
+
+    /// <summary>The SONG tab's own switches: the whole song, or key, tempo or loudness alone, Off.</summary>
+    internal void SetSongAnalysis(Func<SongAnalysisOverrides, SongAnalysisOverrides> change)
+    {
+        if (_song?.Model is not { } song)
+            return;
+        var after = change(song.Analysis ?? new SongAnalysisOverrides());
+        Commit("changed smart analysis for this song", song with { Analysis = after == new SongAnalysisOverrides() ? null : after, UpdatedAt = DateTimeOffset.UtcNow }, []);
+        _song.RefreshAnalysis();
+        RaiseAnalysisCommands();
+    }
+
+    private void AfterAnalysisEdit(string toast)
+    {
+        _song?.RefreshAnalysis();
+        RaiseAnalysisCommands();
+        ShowToast(toast, canUndo: true);
+    }
+
+    private void RaiseAnalysisCommands()
+    {
+        foreach (var c in new[] { AcceptKeyCommand, AcceptTempoCommand, ClearDetectedCommand, ReanalyseSmartCommand })
+            c.Refresh();
+    }
+}

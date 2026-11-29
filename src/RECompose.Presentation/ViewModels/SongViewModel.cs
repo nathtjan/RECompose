@@ -91,7 +91,8 @@ public sealed class SongViewModel : ObservableObject
         _entry = entry;
         _loaded = loaded;
         Master = TrackViewModel.CreateMaster();
-        Master.Apply(gainDb: loaded?.MasterGainDb ?? Mix.MasterGainDb);
+        Master.Apply(gainDb: loaded is { } l ? l.MasterGainDb - (model.LoudnessOffsetDb ?? 0) : Mix.MasterGainDb);
+        Master.LevelOffsetDb = model.LoudnessOffsetDb ?? 0;
 
         foreach (var track in model.Tracks.Where(t => !t.Hidden))
         {
@@ -136,6 +137,7 @@ public sealed class SongViewModel : ObservableObject
     public void SetModel(Song value, string? activeVariantId, bool setActive)
     {
         _model = value;
+        Master.LevelOffsetDb = value.LoudnessOffsetDb ?? 0;
         var activeBefore = _activeVariantId;
         if (setActive)
             _activeVariantId = activeVariantId;
@@ -154,6 +156,7 @@ public sealed class SongViewModel : ObservableObject
         OnPropertyChanged(nameof(Mix));
         RefreshSections(sameArrangement: _activeVariantId == activeBefore);
         WaveformVersion++;
+        RefreshAnalysis();
     }
 
     /// <summary>The written sections with labels, lengths and chart bars (DM-20, SEC-41).</summary>
@@ -349,6 +352,41 @@ public sealed class SongViewModel : ObservableObject
     public string BpmText { get => _bpmText; set => Set(ref _bpmText, value); }
     public string MeterText { get => _meterText; set => Set(ref _meterText, value); }
     public string DownbeatText { get => _downbeatText; set => Set(ref _downbeatText, value); }
+
+    // ---- Smart analysis (M12) -------------------------------------------------------------------
+
+    /// <summary>The settings the suggestions are shown against, and where the song's own switches go; set by the main view model.</summary>
+    internal Func<Core.Analysis.AnalysisSettings?>? AnalysisSettings { get; set; }
+    internal Action<Func<Core.Analysis.SongAnalysisOverrides, Core.Analysis.SongAnalysisOverrides>>? ChangeAnalysis { get; set; }
+
+    public Core.Analysis.AnalysisSummary AnalysisSummary => Core.Analysis.AnalysisText.Summary(_model, AnalysisSettings?.Invoke());
+
+    /// <summary>"Key: E (confident) · Tempo: 74 BPM, 4/4", or empty.</summary>
+    public string AnalysisLine => AnalysisSummary.Line;
+    public bool HasAnalysisLine => AnalysisLine.Length > 0;
+
+    public bool CanUseKey => AnalysisSummary.KeyToUse is not null;
+    public string UseKeyLabel => AnalysisSummary.KeyToUse is { } k ? $"Use {k.ToDisplayString()}" : "Use key";
+    public bool CanUseTempo => AnalysisSummary.TempoToUse is not null;
+    public string UseTempoLabel => AnalysisSummary.TempoToUse is { } t ? $"Use {Format.Bpm(t.Bpm)} BPM" : "Use tempo";
+    public bool CanClearDetected => Core.Analysis.AnalysisPolicy.HasDetected(_model);
+
+    /// <summary>The master switch in Settings is off: the song's switches are greyed out.</summary>
+    public bool AnalysisEnabled => AnalysisSettings?.Invoke()?.Enabled ?? true;
+
+    public bool AnalysisOff { get => _model.Analysis?.Off ?? false; set => ChangeAnalysis?.Invoke(o => o with { Off = value }); }
+    public bool KeyAnalysisOff { get => _model.Analysis?.KeyOff ?? false; set => ChangeAnalysis?.Invoke(o => o with { KeyOff = value }); }
+    public bool TempoAnalysisOff { get => _model.Analysis?.TempoOff ?? false; set => ChangeAnalysis?.Invoke(o => o with { TempoOff = value }); }
+    public bool LoudnessAnalysisOff { get => _model.Analysis?.LoudnessOff ?? false; set => ChangeAnalysis?.Invoke(o => o with { LoudnessOff = value }); }
+
+    /// <summary>The song or the settings changed: the suggestions and switches are read again.</summary>
+    public void RefreshAnalysis()
+    {
+        foreach (var name in new[] { nameof(AnalysisSummary), nameof(AnalysisLine), nameof(HasAnalysisLine), nameof(CanUseKey), nameof(UseKeyLabel),
+                     nameof(CanUseTempo), nameof(UseTempoLabel), nameof(CanClearDetected), nameof(AnalysisEnabled), nameof(AnalysisOff),
+                     nameof(KeyAnalysisOff), nameof(TempoAnalysisOff), nameof(LoudnessAnalysisOff) })
+            OnPropertyChanged(name);
+    }
 
     /// <summary>Puts the SONG tab fields back to the model (after an analysis changed it).</summary>
     public void ResetFields()
