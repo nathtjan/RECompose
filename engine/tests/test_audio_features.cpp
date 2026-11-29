@@ -6,7 +6,7 @@
 
 #include "audio/click.h"
 #include "audio/song.h"
-#include "features.h"
+#include "audio_features.h"
 
 #include <algorithm>
 #include <cmath>

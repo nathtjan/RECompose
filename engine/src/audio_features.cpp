@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-#include "features.h"
+#include "audio_features.h"
 
 #include "dsp.h"
 #include "message_handler.h"

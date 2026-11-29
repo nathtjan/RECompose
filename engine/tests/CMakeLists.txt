@@ -8,7 +8,7 @@ add_executable(recompose_engine_tests
     test_transition.cpp
     test_live.cpp
     test_analysis.cpp
-    test_features.cpp
+    test_audio_features.cpp
     test_silent_clock.cpp
     test_voice.cpp
     test_render.cpp

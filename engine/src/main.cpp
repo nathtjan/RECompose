@@ -10,7 +10,7 @@
 #include "analysis.h"
 #include "engine.h"
 #include "engine_server.h"
-#include "features.h"
+#include "audio_features.h"
 #include "ipc/local_socket.h"
 #include "protocol.h"
 #include "tools.h"
