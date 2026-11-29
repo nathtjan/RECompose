@@ -325,11 +325,84 @@ Loudness measureLoudness (const std::vector<std::vector<float>>& channels, doubl
     return result;
 }
 
+Pitch pitchTrack (const float* x, int count, double rate)
+{
+    Pitch result;
+    if (count <= 0 || rate <= 0)
+        return result;
+
+    const int window = static_cast<int> (std::lround (0.046 * rate)); // three periods of 70 Hz
+    const int minLag = static_cast<int> (rate / 1000), maxLag = std::min (window - 1, static_cast<int> (rate / 70));
+    const int hop = static_cast<int> (std::lround (0.02 * rate));
+    std::vector<double> d (static_cast<size_t> (maxLag + 2));
+    const double quiet = std::pow (10.0, -45.0 / 20);
+
+    for (int start = 0; start + window + maxLag < count; start += hop)
+    {
+        double energy = 0;
+        for (int i = 0; i < window; i++)
+            energy += static_cast<double> (x[start + i]) * x[start + i];
+        if (std::sqrt (energy / window) < quiet)
+        {
+            result.f0.push_back (0);
+            result.confidence.push_back (0);
+            continue;
+        }
+
+        // The difference function and its cumulative mean normalised form (YIN steps 2 and 3).
+        double running = 0;
+        int lag = -1;
+        d[0] = 1;
+        for (int tau = 1; tau <= maxLag; tau++)
+        {
+            double sum = 0;
+            for (int i = 0; i < window; i++)
+            {
+                const double diff = x[start + i] - x[start + i + tau];
+                sum += diff * diff;
+            }
+            running += sum;
+            d[static_cast<size_t> (tau)] = running > 0 ? sum * tau / running : 1;
+        }
+        // The first dip under the threshold, followed to its bottom (step 4).
+        for (int tau = minLag; tau <= maxLag; tau++)
+        {
+            if (d[static_cast<size_t> (tau)] < 0.15)
+            {
+                while (tau + 1 <= maxLag && d[static_cast<size_t> (tau + 1)] < d[static_cast<size_t> (tau)])
+                    ++tau;
+                lag = tau;
+                break;
+            }
+        }
+        if (lag < 0)
+        {
+            result.f0.push_back (0);
+            result.confidence.push_back (0);
+            continue;
+        }
+
+        // Between the lags (step 5).
+        double exact = lag;
+        if (lag > minLag && lag < maxLag)
+        {
+            const double a = d[static_cast<size_t> (lag - 1)], b = d[static_cast<size_t> (lag)], c = d[static_cast<size_t> (lag + 1)];
+            const double denominator = a - 2 * b + c;
+            if (std::abs (denominator) > 1e-12)
+                exact += 0.5 * (a - c) / denominator;
+        }
+        result.f0.push_back (static_cast<float> (rate / exact));
+        result.confidence.push_back (static_cast<float> (std::clamp (1 - d[static_cast<size_t> (lag)], 0.0, 1.0)));
+    }
+    return result;
+}
+
 int run (const char* mode, int argc, char* argv[])
 {
     const bool loud = std::strcmp (mode, "loudness") == 0;
+    const bool pitch = std::strcmp (mode, "pitch") == 0;
     std::vector<std::vector<float>> mix;
-    double rate = loud ? 0 : 22050;
+    double rate = loud ? 0 : pitch ? 11025 : 22050;
     juce::String problem;
     if (! readMix (argc, argv, loud ? 2 : 1, rate, mix, problem))
         return fail (problem, 2);
@@ -345,6 +418,19 @@ int run (const char* mode, int argc, char* argv[])
         const auto l = measureLoudness (mix, rate);
         o->setProperty ("integratedLufs", rounded (l.integratedLufs, 100));
         o->setProperty ("truePeakDb", rounded (l.truePeakDb, 100));
+    }
+    else if (pitch)
+    {
+        const auto track = pitchTrack (mix[0].data(), count, rate);
+        o->setProperty ("rate", 50);
+        juce::Array<juce::var> f0, confidence;
+        for (size_t i = 0; i < track.f0.size(); ++i)
+        {
+            f0.add (rounded (track.f0[i], 10));
+            confidence.add (rounded (track.confidence[i], 100));
+        }
+        o->setProperty ("f0", f0);
+        o->setProperty ("confidence", confidence);
     }
     else if (std::strcmp (mode, "chroma") == 0)
     {

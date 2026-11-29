@@ -14,7 +14,7 @@ public static class TempoEstimate
     public const double Rate = 100;
     private const double MinBpm = 55, MaxBpm = 190;
 
-    // shortcut: always 4 beats per bar; a 3/4 or 6/8 song needs the meter set by hand. Detect the meter when an MD asks.
+    // shortcut: 3 or 4 beats per bar only; 6/8 comes out as 3/4 at the dotted-quarter pulse, or as 4/4. Add compound meters when an MD asks.
     public static TempoResult? Estimate(IReadOnlyList<float> flux, IReadOnlyList<float> low)
     {
         var o = Novelty(flux);
@@ -52,9 +52,10 @@ public static class TempoEstimate
             .Select(alt => (double?)Math.Round(alt, 2))
             .FirstOrDefault();
 
-        var downbeat = FirstDownbeat(o, low, period, firstBeat);
+        var meter = Meter(o, low, period, firstBeat);
+        var downbeat = FirstDownbeat(o, low, period, firstBeat, meter);
         var confidence = Math.Clamp(Comb(bpmFitted), 0, 1) * found;
-        return new TempoResult(Math.Round(bpmFitted, 2), 4, Math.Round(downbeat / Rate, 3), Math.Round(confidence, 3),
+        return new TempoResult(Math.Round(bpmFitted, 2), meter, Math.Round(downbeat / Rate, 3), Math.Round(confidence, 3),
             alternative is not null || found < 0.5, alternative);
     }
 
@@ -176,32 +177,62 @@ public static class TempoEstimate
     /// The first downbeat in frames: of the four beat positions in a bar, the one with the most low-band onset (kick and
     /// bass), at or after the first beat where the music sounds.
     /// </summary>
-    private static double FirstDownbeat(double[] o, IReadOnlyList<float> low, double period, double firstBeat)
+    private static double LowAt(IReadOnlyList<float> low, double t)
     {
-        double Low(double t)
+        var i = (int)Math.Round(t);
+        double v = 0;
+        for (var j = i - 2; j <= i + 2; j++)
+            if (j >= 0 && j < low.Count)
+                v = Math.Max(v, low[j]);
+        return v;
+    }
+
+    /// <summary>
+    /// 3 or 4 beats per bar: how much one beat position stands out in the low band (the kick and bass on one) when the
+    /// beats are counted in threes against fours. Four unless three is clearly stronger.
+    /// </summary>
+    private static int Meter(double[] o, IReadOnlyList<float> low, double period, double firstBeat)
+    {
+        var accents = new List<double>();
+        for (var t = firstBeat; t < o.Length; t += period)
+            if (t >= 0)
+                accents.Add(LowAt(low, t));
+        if (accents.Count < 24 || accents.Max() <= 0)
+            return 4;
+        var mean = accents.Average();
+
+        double Contrast(int beats)
         {
-            var i = (int)Math.Round(t);
-            double v = 0;
-            for (var j = i - 2; j <= i + 2; j++)
-                if (j >= 0 && j < low.Count)
-                    v = Math.Max(v, low[j]);
-            return v;
+            var sums = new double[beats];
+            var counts = new int[beats];
+            for (var n = 0; n < accents.Count; n++)
+            {
+                sums[n % beats] += accents[n];
+                counts[n % beats]++;
+            }
+            return Enumerable.Range(0, beats).Max(p => sums[p] / Math.Max(1, counts[p])) - mean;
         }
 
-        var sums = new double[4];
+        return Contrast(3) > 1.25 * Contrast(4) ? 3 : 4;
+    }
+
+    private static double FirstDownbeat(double[] o, IReadOnlyList<float> low, double period, double firstBeat, int beatsPerBar)
+    {
+        var sums = new double[beatsPerBar];
         var count = 0;
         for (var t = firstBeat; t < o.Length; t += period, count++)
-            sums[count % 4] += Low(t);
+            sums[count % beatsPerBar] += LowAt(low, t);
         var offset = Array.IndexOf(sums, sums.Max());
 
         // The music starts at the first frame with a tenth of the loudest onset.
         var loud = o.Max() * 0.1;
         var start = Array.FindIndex(o, v => v >= loud);
         var downbeat = firstBeat + offset * period;
-        while (downbeat - 4 * period >= start - period * 0.25)
-            downbeat -= 4 * period;
+        var bar = beatsPerBar * period;
+        while (downbeat - bar >= start - period * 0.25)
+            downbeat -= bar;
         while (downbeat < start - period * 0.25)
-            downbeat += 4 * period;
+            downbeat += bar;
         return Math.Max(0, downbeat);
     }
 }

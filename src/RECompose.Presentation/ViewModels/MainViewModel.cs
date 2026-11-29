@@ -1387,6 +1387,17 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             return;
         }
 
+        string? singer = null;
+        if (!string.IsNullOrWhiteSpace(_song.SingerRangeText))
+        {
+            if (Core.Analysis.SingerRange.ParseRange(_song.SingerRangeText) is not { } range)
+            {
+                Banner = "The singer's range looks like A2–E4: the lowest and the highest note.";
+                return;
+            }
+            singer = range.Text;
+        }
+
         var old = _song.Model;
         var gridChanged = Math.Abs(old.Bpm - bpm) > 1e-9 || old.BeatsPerBar != meter.BeatsPerBar || Math.Abs(old.FirstDownbeatSec - downbeat) > 1e-9;
         var model = _song.Model with
@@ -1399,6 +1410,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             BeatUnit = meter.BeatUnit,
             OriginalKey = key,
             KeySource = key == old.OriginalKey ? old.KeySource : KeySource.Manual,
+            SingerRange = singer,
             FirstDownbeatSec = downbeat,
             TempoAssumed = false,
             UpdatedAt = DateTimeOffset.UtcNow,

@@ -504,6 +504,53 @@ public class SmartAnalysisTests
         Assert.Empty(StructureDetect.Detect(Enumerable.Range(0, 600).Select(_ => new float[12]).ToList(), 0.1, grid, 60));
     }
 
+    // ---- Singer range ----------------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("G3", 55)]
+    [InlineData("C4", 60)]
+    [InlineData("Bb2", 46)]
+    [InlineData("F#4", 66)]
+    [InlineData("E♭3", 51)]
+    [InlineData("H3", null)]
+    [InlineData("G", null)]
+    public void Notes_parse_with_C4_as_middle_C(string text, int? midi) => Assert.Equal(midi, SingerRange.ParseNote(text));
+
+    [Fact]
+    public void A_vocal_range_ignores_slides_and_unsure_frames()
+    {
+        // Mostly G3 to D5, a few frames of a slide down to C2, and unsure frames far up.
+        var f0 = new List<float>();
+        var confidence = new List<float>();
+        for (var i = 0; i < 1000; i++)
+        {
+            f0.Add((float)(196 * Math.Pow(2, 19.0 / 12 * (i % 500) / 499)));
+            confidence.Add(0.95f);
+        }
+        f0.AddRange(Enumerable.Repeat(65.4f, 20));
+        confidence.AddRange(Enumerable.Repeat(0.95f, 20));
+        f0.AddRange(Enumerable.Repeat(1000f, 200));
+        confidence.AddRange(Enumerable.Repeat(0.3f, 200));
+
+        var range = SingerRange.FromPitch(f0, confidence)!;
+        Assert.InRange(range.Low, 55, 56);
+        Assert.InRange(range.High, 73, 74);
+        Assert.Null(SingerRange.FromPitch(f0.Take(100).ToList(), confidence.Take(100).ToList())); // two seconds is too little
+    }
+
+    [Fact]
+    public void The_key_that_fits_a_singer_moves_the_least()
+    {
+        var song = new VocalRange(55, 74); // G3–D5
+        Assert.Equal(2, SingerRange.FitOffset(song, SingerRange.ParseRange("A2–E4")!)); // a man an octave down, in A
+        Assert.Equal(0, SingerRange.FitOffset(song, SingerRange.ParseRange("F3 to E5")!));
+        Assert.Equal(2, SingerRange.FitOffset(song, SingerRange.ParseRange("A3-E5")!));
+        Assert.Equal(-3, SingerRange.FitOffset(song, SingerRange.ParseRange("E3–B4")!)); // a lower woman's voice: E
+        Assert.Equal("For A2–E4: A (+2)", SingerRange.FitText(song, SingerRange.ParseRange("A2–E4")!, new Key(7)));
+        Assert.Equal("For F3–E5: the song's key fits", SingerRange.FitText(song, SingerRange.ParseRange("F3-E5")!, new Key(7)));
+        Assert.Null(SingerRange.ParseRange("E4–A2"));
+    }
+
     // ---- Track roles -----------------------------------------------------------------------------
 
     /// <summary>A peaks file (100 buckets a second) that sounds wherever <paramref name="sounds"/> says.</summary>
@@ -607,9 +654,9 @@ public class SmartAnalysisTests
         var (flux, low) = Loop(bpm);
         var result = TempoEstimate.Estimate(flux, low);
         Assert.NotNull(result);
-        Assert.Equal(4, result.BeatsPerBar);
         if (Math.Abs(result.Bpm - bpm) <= 0.5)
         {
+            Assert.Equal(4, result.BeatsPerBar);
             Assert.InRange(result.FirstDownbeatSec, 0.34, 0.40);
             return;
         }
@@ -629,6 +676,42 @@ public class SmartAnalysisTests
         var result = TempoEstimate.Estimate(flux, low)!;
         Assert.InRange(result.Bpm, bpm - 0.5, bpm + 0.5);
     }
+
+    [Theory]
+    [InlineData(72)]
+    [InlineData(90)]
+    [InlineData(120)]
+    public void A_waltz_is_heard_in_three(double bpm)
+    {
+        // Kick and bass on one, snare on two and three, hi-hat on the eighths, from 0.37 s.
+        var frames = 6000;
+        var flux = new float[frames];
+        var low = new float[frames];
+        var random = new Random(5);
+        for (var i = 0; i < frames; i++)
+            flux[i] = (float)(random.NextDouble() * 0.05);
+        for (var eighth = 0; ; eighth++)
+        {
+            var i = (int)Math.Round((0.37 + eighth * 30.0 / bpm) * 100);
+            if (i + 1 >= frames)
+                break;
+            var inBar = eighth % 6;
+            flux[i] += inBar == 0 ? 1.0f : inBar is 2 or 4 ? 0.7f : 0.25f;
+            low[i] += inBar == 0 ? 1.0f : inBar is 2 or 4 ? 0.1f : 0f;
+        }
+
+        var result = TempoEstimate.Estimate(flux, low)!;
+        Assert.Equal(3, result.BeatsPerBar);
+        if (Math.Abs(result.Bpm - bpm) <= 0.5)
+            Assert.InRange(result.FirstDownbeatSec, 0.34, 0.40);
+        else
+            Assert.True(result.NeedsReview);
+    }
+
+    [Theory]
+    [InlineData(74)]
+    [InlineData(128)]
+    public void A_four_four_loop_stays_in_four(double bpm) => Assert.Equal(4, TempoEstimate.Estimate(Loop(bpm).Flux, Loop(bpm).Low)!.BeatsPerBar);
 
     [Fact]
     public void A_steady_pulse_with_no_accents_is_flagged_for_review_when_half_or_double_fits()

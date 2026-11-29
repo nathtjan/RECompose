@@ -134,6 +134,12 @@ public sealed record Song
     /// <summary>The silence trim heard at the start and end (M12), shown as a suggestion until applied.</summary>
     public global::RECompose.Core.Analysis.TrimResult? TrimAnalysis { get; init; }
 
+    /// <summary>The lead vocal's range heard in the audio (M12).</summary>
+    public global::RECompose.Core.Analysis.VocalRange? VocalRange { get; init; }
+
+    /// <summary>The range of the singer who leads it, as the MD typed it ("A2–E4"), for the key that fits (M12).</summary>
+    public string? SingerRange { get; init; }
+
     /// <summary>How long the song plays: the file, or less when its end is trimmed.</summary>
     public double PlayedDuration() => EndSec is { } end && end > 0 && end < DurationSec ? end : DurationSec;
 

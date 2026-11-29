@@ -76,7 +76,7 @@ public sealed partial class MainViewModel
             return;
 
         // The song may have changed while the job ran (a key typed by hand): merge against the newest copy.
-        var (stored, applied, lines) = AnalysisPolicy.Merge(song, settings, result.Key, result.Tempo, result.Loudness, result.Trim);
+        var (stored, applied, lines) = AnalysisPolicy.Merge(song, settings, result.Key, result.Tempo, result.Loudness, result.Trim, result.Vocal);
         UpdateSong(songId, _ => stored);
 
         var heard = AnalysisText.Summary(stored, settings).Line;

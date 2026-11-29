@@ -16,6 +16,7 @@ public sealed record ClickResult(ClickAnalysis Analysis, string LogLine);
 public sealed record SmartResult(KeyAnalysis? Key, TempoAnalysis? Tempo, LoudnessAnalysis? Loudness, IReadOnlyList<string> Problems)
 {
     public TrimResult? Trim { get; init; }
+    public VocalRange? Vocal { get; init; }
 }
 
 /// <summary>
@@ -146,7 +147,19 @@ public sealed class AnalysisService(DataStore store, IAnalysisTools tools, Speec
         AnalysisPolicy.Runs(settings, song, AnalysisFeature.Key)
         || (AnalysisPolicy.Runs(settings, song, AnalysisFeature.Tempo) && ClickTrack(song) is null && AnalysisPolicy.TempoField(song) != FieldSource.Click)
         || AnalysisPolicy.Runs(settings, song, AnalysisFeature.Loudness)
-        || AnalysisPolicy.Runs(settings, song, AnalysisFeature.Trim);
+        || AnalysisPolicy.Runs(settings, song, AnalysisFeature.Trim)
+        || (AnalysisPolicy.Runs(settings, song, AnalysisFeature.SingerRange) && LeadVocal(song) is not null);
+
+    /// <summary>The lead vocal stem: a Vocals track whose name doesn't say backing, a lead-named one first.</summary>
+    public static Track? LeadVocal(Song song)
+    {
+        string[] backing = ["bgv", "backing", "choir", "harmony", "harm", "alto", "tenor", "soprano", "bv"];
+        var vocals = song.Tracks.Where(t => t.Role == TrackRole.Music && !t.Hidden && t.Group == TrackGroups.Vocals)
+            .Where(t => !backing.Any(b => t.Name.Contains(b, StringComparison.OrdinalIgnoreCase)))
+            .ToList();
+        return vocals.FirstOrDefault(t => t.Name.Contains("lead", StringComparison.OrdinalIgnoreCase) || t.Name.Contains("lv", StringComparison.OrdinalIgnoreCase))
+               ?? vocals.FirstOrDefault();
+    }
 
     /// <summary>The silence at the start and end, from every track's peaks; null when there is none to speak of.</summary>
     public TrimResult? FindTrim(Song song)
@@ -232,7 +245,17 @@ public sealed class AnalysisService(DataStore store, IAnalysisTools tools, Speec
                 loudness = new LoudnessAnalysis(measured.IntegratedLufs, measured.TruePeakDb);
         }
 
-        return new SmartResult(key, tempo, loudness, problems) { Trim = trim };
+        VocalRange? vocal = null;
+        if (AnalysisPolicy.Runs(settings, song, AnalysisFeature.SingerRange) && LeadVocal(song) is { } lead && File.Exists(lead.File))
+        {
+            var pitch = await smart.PitchAsync(lead.File, ct).ConfigureAwait(false);
+            if (!pitch.Ok)
+                problems.Add($"The lead vocal couldn't be heard: {pitch.Problem}");
+            else
+                vocal = SingerRange.FromPitch(pitch.F0, pitch.Confidence);
+        }
+
+        return new SmartResult(key, tempo, loudness, problems) { Trim = trim, Vocal = vocal };
     }
 
     /// <summary>Sections from the audio for a song without a guide (M12): the chroma of the music without drums, then <see cref="StructureDetect"/>.</summary>

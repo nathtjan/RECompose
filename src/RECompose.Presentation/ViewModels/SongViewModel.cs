@@ -133,6 +133,7 @@ public sealed class SongViewModel : ObservableObject
         _bpmText = Format.Bpm(model.Bpm);
         _meterText = $"{model.BeatsPerBar}/{model.BeatUnit}";
         _downbeatText = model.FirstDownbeatSec.ToString("0.000", CultureInfo.InvariantCulture);
+        _singerRangeText = model.SingerRange ?? string.Empty;
     }
 
     public Song Model
@@ -367,6 +368,14 @@ public sealed class SongViewModel : ObservableObject
     public string MeterText { get => _meterText; set => Set(ref _meterText, value); }
     public string DownbeatText { get => _downbeatText; set => Set(ref _downbeatText, value); }
 
+    private string _singerRangeText = string.Empty;
+
+    /// <summary>The singer's range for the key that fits ("A2–E4"); saved with the other fields (M12).</summary>
+    public string SingerRangeText { get => _singerRangeText; set => Set(ref _singerRangeText, value); }
+
+    /// <summary>The singer range field shows only while singer range is switched on (off by default).</summary>
+    public bool ShowsSingerRange => Core.Analysis.AnalysisPolicy.Runs(AnalysisSettings?.Invoke(), _model, Core.Analysis.AnalysisFeature.SingerRange);
+
     // ---- Smart analysis (M12) -------------------------------------------------------------------
 
     /// <summary>The settings the suggestions are shown against, and where the song's own switches go; set by the main view model.</summary>
@@ -399,7 +408,7 @@ public sealed class SongViewModel : ObservableObject
     {
         foreach (var name in new[] { nameof(AnalysisSummary), nameof(AnalysisLine), nameof(HasAnalysisLine), nameof(CanUseKey), nameof(UseKeyLabel),
                      nameof(CanUseTempo), nameof(UseTempoLabel), nameof(CanTrim), nameof(CanClearDetected), nameof(AnalysisEnabled), nameof(AnalysisOff),
-                     nameof(KeyAnalysisOff), nameof(TempoAnalysisOff), nameof(LoudnessAnalysisOff) })
+                     nameof(KeyAnalysisOff), nameof(TempoAnalysisOff), nameof(LoudnessAnalysisOff), nameof(ShowsSingerRange) })
             OnPropertyChanged(name);
     }
 
@@ -411,6 +420,7 @@ public sealed class SongViewModel : ObservableObject
         BpmText = Format.Bpm(_model.Bpm);
         MeterText = $"{_model.BeatsPerBar}/{_model.BeatUnit}";
         DownbeatText = _model.FirstDownbeatSec.ToString("0.000", CultureInfo.InvariantCulture);
+        SingerRangeText = _model.SingerRange ?? string.Empty;
     }
 }
 

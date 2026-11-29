@@ -95,6 +95,28 @@ TEST ("features: loudness gating ignores the quiet parts (Tech 3341 case 3)")
     CHECK (lufs (silence, rate) <= -70);
 }
 
+TEST ("features: pitch follows a sung line and is silent in the gaps")
+{
+    const double rate = 11025;
+    std::vector<float> x;
+    for (const double hz : { 196.0, 0.0, 293.66, 440.0 }) // G3, a rest, D4, A4: half a second each, with a harmonic
+    {
+        for (int i = 0; i < static_cast<int> (rate / 2); ++i)
+        {
+            const double t = i / rate;
+            x.push_back (hz == 0 ? 0.0f : static_cast<float> (0.3 * std::sin (2 * pi * hz * t) + 0.1 * std::sin (4 * pi * hz * t)));
+        }
+    }
+
+    const auto track = pitchTrack (x.data(), static_cast<int> (x.size()), rate);
+    CHECK (track.f0.size() >= 95);
+    auto at = [&] (double sec) { return track.f0[static_cast<size_t> (sec * 50)]; };
+    CHECK (std::abs (at (0.25) - 196) < 2);
+    CHECK (at (0.75) == 0);
+    CHECK (std::abs (at (1.25) - 293.66) < 2);
+    CHECK (std::abs (at (1.75) - 440) < 3);
+}
+
 TEST ("features: the true peak finds a peak between the samples")
 {
     const double rate = 48000;

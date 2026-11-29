@@ -273,6 +273,34 @@ public sealed class SmartAnalysisTests : IDisposable
     }
 
     [Fact]
+    public async Task Singer_range_stays_hidden_until_switched_on_then_suggests_a_key()
+    {
+        await using var vm = await ImportedAsync(); // singer range is off by default
+        Assert.Equal(0, _tools.Pitches);
+        Assert.False(vm.Song!.ShowsSingerRange);
+
+        // "Keys", "Bass" and "Drums": no vocal stem, so nothing to listen to even when on.
+        vm.SetAnalysisSettings(new AnalysisSettings { SingerRange = AnalysisMode.Suggest });
+        Assert.True(vm.Song.ShowsSingerRange);
+        await vm.SmartAnalyseAsync(vm.Song.Id, byHand: true);
+        Assert.Equal(0, _tools.Pitches);
+
+        vm.UpdateSong(vm.Song.Id, s => s with
+        {
+            OriginalKey = "G",
+            Tracks = [.. s.Tracks, s.Tracks[0] with { Id = "lead", Name = "Lead Vox", Group = TrackGroups.Vocals }],
+        });
+        await vm.SmartAnalyseAsync(vm.Song.Id, byHand: true);
+        Assert.Equal(1, _tools.Pitches);
+        Assert.Equal("G3–D5", vm.Song.Model.VocalRange!.Text);
+
+        vm.Song.SingerRangeText = "A2-E4";
+        vm.ApplySongEditsCommand.Execute(null);
+        Assert.Equal("A2–E4", vm.Song.Model.SingerRange);
+        Assert.Contains("Lead vocal G3–D5 · For A2–E4: A (+2)", vm.Song.AnalysisLine, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Without_a_guide_the_MD_can_find_sections_from_the_audio_each_to_review()
     {
         await using var vm = await ImportedAsync();
@@ -381,6 +409,16 @@ public sealed class SmartAnalysisTests : IDisposable
                 low[i] += inBar is 0 or 3 ? 1.0f : 0f;
             }
             return Task.FromResult(new EnvelopeResult(true, null, flux, low));
+        }
+
+        public int Pitches { get; private set; }
+
+        /// <summary>A lead vocal held on G3 and D5, twenty seconds in all.</summary>
+        public Task<PitchResult> PitchAsync(string file, CancellationToken ct = default)
+        {
+            Pitches++;
+            var f0 = Enumerable.Range(0, 1000).Select(i => i % 2 == 0 ? 196f : 587.33f).ToList();
+            return Task.FromResult(new PitchResult(true, null, f0, f0.Select(_ => 0.95f).ToList()));
         }
 
         public Task<LoudnessResult> LoudnessAsync(IReadOnlyList<MixFile> files, CancellationToken ct = default)

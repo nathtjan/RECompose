@@ -50,7 +50,12 @@ public interface ISmartAnalysisTools
     Task<EnvelopeResult> EnvelopeAsync(IReadOnlyList<MixFile> files, CancellationToken ct = default);
 
     Task<LoudnessResult> LoudnessAsync(IReadOnlyList<MixFile> files, CancellationToken ct = default);
+
+    Task<PitchResult> PitchAsync(string file, CancellationToken ct = default);
 }
+
+/// <summary>What <c>recompose-engine pitch</c> heard: the pitch every 20 ms (0 = none) and how sure each frame is.</summary>
+public sealed record PitchResult(bool Ok, string? Problem, IReadOnlyList<float> F0, IReadOnlyList<float> Confidence);
 
 /// <summary>
 /// Runs the engine's one-shot tool modes in short-lived processes at low priority, so
@@ -90,6 +95,15 @@ public sealed class EngineTools(string executablePath) : IAnalysisTools, ISmartA
         return o is null || !((bool?)o["ok"] ?? false)
             ? new EnvelopeResult(false, Problem(o, exitCode), [], [])
             : new EnvelopeResult(true, null, Floats(o["flux"]), Floats(o["low"]));
+    }
+
+    public async Task<PitchResult> PitchAsync(string file, CancellationToken ct = default)
+    {
+        var (exitCode, output) = await RunAsync(["pitch", file], captureOutput: true, ct).ConfigureAwait(false);
+        var o = ParseObject(output);
+        return o is null || !((bool?)o["ok"] ?? false)
+            ? new PitchResult(false, Problem(o, exitCode), [], [])
+            : new PitchResult(true, null, Floats(o["f0"]), Floats(o["confidence"]));
     }
 
     public async Task<LoudnessResult> LoudnessAsync(IReadOnlyList<MixFile> files, CancellationToken ct = default)

@@ -1257,6 +1257,11 @@
                             ToolTip.Tip="Key, tempo, level and trim go back to the file name, the click or assumed" />
                     <Button x:Name="ReanalyseSmartButton" Content="Re-analyse" Command="{Binding ReanalyseSmartCommand}" ToolTip.Tip="Listen for key, tempo and loudness again" />
                   </StackPanel>
+                  <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding Song.ShowsSingerRange}">
+                    <TextBlock Classes="label" Text="SINGER'S RANGE" VerticalAlignment="Center" />
+                    <TextBox x:Name="SingerRangeBox" Text="{Binding Song.SingerRangeText}" PlaceholderText="A2–E4" Width="140"
+                             ToolTip.Tip="The lowest and highest note of the singer who leads this song; saved with Save song details" />
+                  </StackPanel>
                   <StackPanel Orientation="Horizontal" Spacing="16" IsEnabled="{Binding Song.AnalysisEnabled}">
                     <CheckBox x:Name="SongAnalysisOff" Content="Off for this song" IsChecked="{Binding Song.AnalysisOff}" />
                     <CheckBox Content="Key off" IsChecked="{Binding Song.KeyAnalysisOff}" IsEnabled="{Binding !Song.AnalysisOff}" />

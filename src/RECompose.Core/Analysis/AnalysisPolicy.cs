@@ -163,9 +163,11 @@ public static class AnalysisPolicy
     /// result. <c>Lines</c> say what was applied, for the toast and the log.
     /// </summary>
     public static (Song Stored, Song Applied, List<string> Lines) Merge(Song song, AnalysisSettings? settings,
-        KeyAnalysis? key, TempoAnalysis? tempo, LoudnessAnalysis? loudness, TrimResult? trim = null)
+        KeyAnalysis? key, TempoAnalysis? tempo, LoudnessAnalysis? loudness, TrimResult? trim = null, VocalRange? vocal = null)
     {
         var stored = song;
+        if (vocal is not null && vocal != song.VocalRange && Runs(settings, song, AnalysisFeature.SingerRange))
+            stored = stored with { VocalRange = vocal };
         if (Runs(settings, song, AnalysisFeature.Trim) && trim != song.TrimAnalysis)
             stored = stored with { TrimAnalysis = trim }; // unchanged stays the same instance: nothing to save or rebuild
         if (key is not null && Runs(settings, song, AnalysisFeature.Key))

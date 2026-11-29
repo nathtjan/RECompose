@@ -16,6 +16,10 @@
 //       {"ok":true,"durationSec":..,"integratedLufs":..,"truePeakDb":..}
 //       EBU R128 integrated loudness and the true peak (4x oversampled) of the mix.
 //
+//   recompose-engine pitch [--gain dB] <file> ...
+//       {"ok":true,"durationSec":..,"rate":50,"f0":[hz, ...],"confidence":[0..1, ...]}
+//       The pitch of a lead vocal (YIN) every 20 ms, 0 where it is unvoiced or quiet.
+//
 // On failure each prints {"ok":false,"problem":"..."} and exits with a non-zero code.
 #pragma once
 
@@ -44,6 +48,15 @@ struct Loudness
 
 /// BS.1770-4 integrated loudness (gated) and true peak of the channels, all the same length.
 Loudness measureLoudness (const std::vector<std::vector<float>>& channels, double rate);
+
+struct Pitch
+{
+    std::vector<float> f0;         // Hz, 0 = none
+    std::vector<float> confidence; // 0..1
+};
+
+/// YIN pitch from 70 Hz to 1 kHz every 20 ms; frames under −45 dBFS are unvoiced.
+Pitch pitchTrack (const float* mono, int count, double rate);
 
 int run (const char* mode, int argc, char* argv[]);
 } // namespace rec::features

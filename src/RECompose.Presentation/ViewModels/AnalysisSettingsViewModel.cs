@@ -45,6 +45,7 @@ public sealed class AnalysisSettingsViewModel : ObservableObject
             new(AnalysisFeature.Trim, "Start and end trim", "Apply skips the silence before the first bar and after the last sound.", this),
             new(AnalysisFeature.Sections, "Sections without a guide", "Always a suggestion: Find from the audio in the SECTIONS tab, every section to review.", this),
             new(AnalysisFeature.TrackRoles, "Track roles from the audio", "For files whose name says nothing. Apply sets click or guide in the import review.", this),
+            new(AnalysisFeature.SingerRange, "Singer range", "Always a suggestion: the lead vocal's range, and the key that fits a singer's range in the SONG tab.", this),
             new(AnalysisFeature.Transitions, "Transition suggestions", "Always a suggestion, in the transition between two songs.", this),
         ];
         ReanalyseCommand = new RelayCommand(main.ReanalyseAllSmartAsync, () => Enabled);

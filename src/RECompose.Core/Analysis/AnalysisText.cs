@@ -72,6 +72,14 @@ public static class AnalysisText
             parts.Add(string.Create(CultureInfo.InvariantCulture, $"Loudness {l.IntegratedLufs:0.0} LUFS")
                       + (song.LoudnessOffsetDb is { } o ? $", {Db(o)} to match" : string.Empty));
 
+        if (AnalysisPolicy.Runs(settings, song, AnalysisFeature.SingerRange) && song.VocalRange is { } vocal)
+        {
+            var line = $"Lead vocal {vocal.Text}";
+            if (SingerRange.ParseRange(song.SingerRange) is { } singer)
+                line += $" · {SingerRange.FitText(vocal, singer, Key.TryParse(song.OriginalKey, out var sk) ? sk : null)}";
+            parts.Add(line);
+        }
+
         TrimResult? trimToUse = null;
         if (AnalysisPolicy.Runs(settings, song, AnalysisFeature.Trim) && song.TrimAnalysis is { } trim)
         {
