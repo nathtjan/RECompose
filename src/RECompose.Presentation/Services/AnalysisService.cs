@@ -235,6 +235,22 @@ public sealed class AnalysisService(DataStore store, IAnalysisTools tools, Speec
         return new SmartResult(key, tempo, loudness, problems) { Trim = trim };
     }
 
+    /// <summary>Sections from the audio for a song without a guide (M12): the chroma of the music without drums, then <see cref="StructureDetect"/>.</summary>
+    public async Task<(List<Section>? Sections, string? Problem)> FindSectionsAsync(Song song, CancellationToken ct = default)
+    {
+        if (tools is not ISmartAnalysisTools smart)
+            return (null, "Finding sections needs the audio engine.");
+        var music = song.Tracks.Where(t => t.Role == TrackRole.Music && !t.Hidden && File.Exists(t.File)).ToList();
+        var pitched = music.Where(t => t.Group is not (TrackGroups.Drums or TrackGroups.Percussion)).ToList();
+        if (music.Count == 0)
+            return (null, "This song has no music tracks to listen to.");
+        var chroma = await smart.ChromaAsync((pitched.Count > 0 ? pitched : music).Select(t => new MixFile(t.File)).ToList(), ct).ConfigureAwait(false);
+        if (!chroma.Ok)
+            return (null, $"The audio couldn't be analysed: {chroma.Problem}");
+        var sections = StructureDetect.Detect(chroma.Chroma, chroma.HopSec, song.Grid, song.PlayedDuration());
+        return sections.Count == 0 ? (null, "No sections were found: the song is too short, or one part all the way through.") : (sections, null);
+    }
+
     /// <summary>SEC-14…17 on the song's transcript.</summary>
     public DetectionResult Detect(Song song) =>
         SectionDetector.Detect(song.GuideAnalysis?.Words ?? [], song.Grid, song.DurationSec, MusicSounds(song), song.Sections);

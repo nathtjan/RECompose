@@ -460,6 +460,50 @@ public class SmartAnalysisTests
         Assert.False(Core.Assistant.AssistantCommands.Run("suggest_transition", input, World(new AnalysisSettings { Transitions = AnalysisMode.Off })).Ok);
     }
 
+    // ---- Sections without a guide ----------------------------------------------------------------
+
+    [Fact]
+    public void Sections_from_the_audio_land_on_their_bars_with_names_from_repetition()
+    {
+        int[] G = [7, 11, 14], D = [2, 6, 9], Em = [4, 7, 11], C = [0, 4, 7], Am = [9, 12, 16];
+        int[][] intro = [Em, Em, C, C], outro = [C, C, G, G];
+        int[][] verse = [G, D, Em, C, G, D, Em, C], chorus = [C, G, D, D, C, G, D, G], bridge = [Em, C, Em, C, Am, Am, D, D];
+        var parts = new[] { intro, verse, chorus, verse, chorus, bridge, chorus, chorus, outro };
+        var chroma = Chords(parts.SelectMany(p => p)); // 120 BPM 4/4: a bar is 2 s, 20 frames, one chord each
+        chroma.AddRange(Enumerable.Range(0, 40).Select(_ => new float[12])); // two bars of silence at the end
+
+        var grid = new Core.Timing.TempoGrid(120, 4, 0);
+        var sections = StructureDetect.Detect(chroma, 0.1, grid, chroma.Count * 0.1);
+
+        var found = string.Join(", ", sections.Select(s => $"{s.Name}@{s.StartSec}"));
+        Assert.True(sections.Select(s => s.Name).SequenceEqual(["Intro", "Verse", "Chorus", "Verse", "Chorus", "Bridge", "Chorus", "Chorus", "Outro"]), found);
+        Assert.Equal([0.0, 8, 24, 40, 56, 72, 88, 104, 120], sections.Select(s => s.StartSec));
+        Assert.All(sections, s => Assert.True(s.NeedsReview));
+        Assert.All(sections, s => Assert.Equal(Core.Sections.SectionOrigin.Audio, s.Origin));
+    }
+
+    [Fact]
+    public void Two_phrases_that_always_come_together_are_one_section()
+    {
+        int[] G = [7, 11, 14], D = [2, 6, 9], Em = [4, 7, 11], C = [0, 4, 7], Am = [9, 12, 16], Bm = [11, 14, 18];
+        int[][] intro = [G, G, C, C], outro = [C, D, G, G];
+        int[][] verse = [G, D, Em, C, Am, Bm, C, D], chorus = [C, D, G, Em, C, D, Bm, Em]; // each two different phrases
+        var chroma = Chords(new[] { intro, verse, chorus, verse, chorus, outro }.SelectMany(p => p));
+
+        var sections = StructureDetect.Detect(chroma, 0.1, new Core.Timing.TempoGrid(120, 4, 0), chroma.Count * 0.1);
+        var found = string.Join(", ", sections.Select(s => $"{s.Name}@{s.StartSec}"));
+        Assert.True(sections.Select(s => s.Name).SequenceEqual(["Intro", "Verse", "Chorus", "Verse", "Chorus", "Outro"]), found);
+        Assert.Equal([0.0, 8, 24, 40, 56, 72], sections.Select(s => s.StartSec));
+    }
+
+    [Fact]
+    public void A_song_too_short_or_silent_gets_no_sections()
+    {
+        var grid = new Core.Timing.TempoGrid(120, 4, 0);
+        Assert.Empty(StructureDetect.Detect(Chords([[7, 11, 14]], frames: 100), 0.1, grid, 10));
+        Assert.Empty(StructureDetect.Detect(Enumerable.Range(0, 600).Select(_ => new float[12]).ToList(), 0.1, grid, 60));
+    }
+
     // ---- Track roles -----------------------------------------------------------------------------
 
     /// <summary>A peaks file (100 buckets a second) that sounds wherever <paramref name="sounds"/> says.</summary>

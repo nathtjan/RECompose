@@ -273,6 +273,29 @@ public sealed class SmartAnalysisTests : IDisposable
     }
 
     [Fact]
+    public async Task Without_a_guide_the_MD_can_find_sections_from_the_audio_each_to_review()
+    {
+        await using var vm = await ImportedAsync();
+        Assert.True(vm.Sections.CanFindFromAudio);
+        Assert.Empty(vm.Song!.Model.Sections); // never on its own
+
+        await vm.FindSectionsFromAudioAsync();
+        var sections = vm.Song.Model.Sections;
+        Assert.NotEmpty(sections);
+        Assert.All(sections, s => Assert.True(s.NeedsReview));
+        Assert.All(sections, s => Assert.Equal(Core.Sections.SectionOrigin.Audio, s.Origin));
+        Assert.StartsWith($"Found {sections.Count} sections from the audio", vm.Sections.ResultText, StringComparison.Ordinal);
+        Assert.True(vm.Sections.ReviewCount > 0);
+
+        vm.UndoCommand.Execute(null);
+        Assert.Empty(vm.Song.Model.Sections);
+
+        vm.SetAnalysisSettings(new AnalysisSettings { Sections = AnalysisMode.Off });
+        Assert.False(vm.Sections.CanFindFromAudio);
+        Assert.False(vm.Sections.FindFromAudioCommand.CanExecute(null));
+    }
+
+    [Fact]
     public async Task A_click_named_track_01_is_heard_as_a_click_in_the_import_review()
     {
         var executable = Path.Combine(AppContext.BaseDirectory, EnginePaths.ExecutableFileName);

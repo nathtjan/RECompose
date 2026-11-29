@@ -209,6 +209,7 @@ public sealed class SectionsViewModel : ObservableObject
             {
                 OnPropertyChanged(nameof(IsBusy));
                 DetectCommand.Refresh();
+                FindFromAudioCommand.Refresh();
             }
         }
     }
@@ -218,10 +219,18 @@ public sealed class SectionsViewModel : ObservableObject
     public bool HasGuide => _main.Song?.Model is { } m && Services.AnalysisService.GuideTrack(m) is not null;
     public bool CanDetect => HasGuide;
 
+    /// <summary>No guide, and sections from the audio are switched on (M12).</summary>
+    public bool CanFindFromAudio => !HasGuide && _main.Song?.Model is { } m && AnalysisPolicy.Runs(_main.AnalysisNow, m, AnalysisFeature.Sections);
+
+    public RelayCommand FindFromAudioCommand => _findFromAudio ??= new RelayCommand(() => _main.FindSectionsFromAudioAsync(), () => CanFindFromAudio && !IsBusy);
+    private RelayCommand? _findFromAudio;
+
     /// <summary>UI-80: why Detect is unavailable.</summary>
     public string DetectHint => HasGuide
         ? "Detect from guide listens to the guide track's spoken calls."
-        : "No guide track, so sections can't be detected. Play the song and press M at each section.";
+        : CanFindFromAudio
+            ? "No guide track. Find from the audio suggests sections from the music, or play the song and press M at each section."
+            : "No guide track, so sections can't be detected. Play the song and press M at each section.";
 
     public bool IsEmpty => Rows.Count == 0;
     public int ReviewCount => Rows.Count(r => r.NeedsReview);
@@ -256,6 +265,8 @@ public sealed class SectionsViewModel : ObservableObject
         OnPropertyChanged(nameof(IsEmpty));
         OnPropertyChanged(nameof(HasGuide));
         OnPropertyChanged(nameof(CanDetect));
+        OnPropertyChanged(nameof(CanFindFromAudio));
+        FindFromAudioCommand.Refresh();
         OnPropertyChanged(nameof(DetectHint));
         OnPropertyChanged(nameof(ReviewCount));
         OnPropertyChanged(nameof(ReviewLabel));

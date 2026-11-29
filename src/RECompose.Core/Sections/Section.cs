@@ -8,6 +8,9 @@ public enum SectionOrigin
     Marked,
     Manual,
     Assistant,
+
+    /// <summary>Found in the audio by smart analysis (M12), always needs review.</summary>
+    Audio,
 }
 
 /// <summary>

@@ -308,6 +308,46 @@ public sealed partial class MainViewModel
         AppLog.Write("Sections", $"{song.Title}: {summary}");
     }
 
+    /// <summary>
+    /// Sections from the audio for a song without a guide (M12): only when the MD asks, every one needs review, and the
+    /// sections there were are replaced in one undo step.
+    /// </summary>
+    public async Task FindSectionsFromAudioAsync()
+    {
+        if (_song is null || !Sections.CanFindFromAudio)
+            return;
+        var songId = _song.Id;
+        if (_song.Model.Sections.Count > 0
+            && !await _dialogs.ConfirmAsync("Find sections from the audio?", "The sections this song has are replaced. Undo brings them back.", "Find sections"))
+            return;
+
+        Sections.BusyText = "Listening to the audio…";
+        List<Section>? found;
+        string? problem;
+        try
+        {
+            (found, problem) = await _analysis.FindSectionsAsync(_song.Model);
+        }
+        finally
+        {
+            Sections.BusyText = null;
+        }
+        if (_song?.Id != songId)
+            return;
+        if (found is null)
+        {
+            Sections.ResultText = problem ?? "No sections were found.";
+            return;
+        }
+
+        CommitSections(found, "Found sections from the audio", toast: null, redetect: true);
+        var labels = SectionList.Labels(SectionList.Sorted(found));
+        Sections.ResultText = $"Found {found.Count.ToString(CultureInfo.InvariantCulture)} sections from the audio: {string.Join(", ", labels)}. "
+                              + "Each one needs review: press Review to hear each start and fix its name.";
+        SelectedTab = SectionsTab;
+        AppLog.Write("Sections", $"{_song.Title}: {found.Count} sections from the audio, all need review");
+    }
+
     // ---- Section edits with undo and autosave (SEC-50…53) ----------------------------------
 
     /// <summary>The newest copy of a song: the loaded one, or the one on disk.</summary>

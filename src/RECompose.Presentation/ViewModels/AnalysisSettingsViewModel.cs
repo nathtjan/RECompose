@@ -43,6 +43,7 @@ public sealed class AnalysisSettingsViewModel : ObservableObject
             new(AnalysisFeature.Tempo, "Tempo from the audio", "Without a click track. Apply replaces the assumed 120 BPM, 4/4.", this),
             new(AnalysisFeature.Loudness, "Loudness matching", "Apply sets the song's level to the target.", this),
             new(AnalysisFeature.Trim, "Start and end trim", "Apply skips the silence before the first bar and after the last sound.", this),
+            new(AnalysisFeature.Sections, "Sections without a guide", "Always a suggestion: Find from the audio in the SECTIONS tab, every section to review.", this),
             new(AnalysisFeature.TrackRoles, "Track roles from the audio", "For files whose name says nothing. Apply sets click or guide in the import review.", this),
             new(AnalysisFeature.Transitions, "Transition suggestions", "Always a suggestion, in the transition between two songs.", this),
         ];
