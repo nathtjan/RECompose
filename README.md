@@ -108,6 +108,11 @@ You need an audio interface or your computer's own output. A multi-output interf
 - Section changes and cues go out over MIDI for lights and other software.
 - A LOG tab and a service report record what happened in the service.
 
+**Smart analysis**
+- Listens to the stems for what their names don't say: the key, the tempo and meter of a song without a click, the silence to trim at each end, and whether an unnamed file is a click or a guide. Key changes inside a song, a tempo map for a song that slows or speeds up, and sections for a song without a guide.
+- Suggests a transition between two songs from their keys and tempos, matches songs to one loudness, and finds a key that fits a singer's range.
+- Every feature can be off, a suggestion you accept, or applied by itself, in Settings › Analysis, and each song can turn it off. Nothing it finds replaces a value you set by hand, and *Clear detected values* puts everything back. It all runs on your computer.
+
 **Assistant (optional)**
 - With your own Anthropic or OpenAI API key, type or dictate a change ("make song 3 short: V1, C, V2, C, end") and the assistant makes it, one undo step per message, and asks first in Perform. The key is kept in your system's credential store. Without a key, nothing is sent anywhere.
 

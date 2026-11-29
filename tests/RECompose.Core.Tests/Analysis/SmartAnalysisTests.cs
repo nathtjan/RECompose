@@ -304,6 +304,9 @@ public class SmartAnalysisTests
         var plan = Core.Planning.PlanBuilder.Build(song.Grid, infos, song.DurationSec, null, null, Core.Planning.PlanOptions.For(song));
         var keys = plan.Items.Where(i => i.Kind == Core.Planning.PlanItemKind.Section).Select(i => i.SongPitchClass).ToList();
         Assert.Equal([7, 7, 9, 7], keys);
+        var chorus2 = plan.Items.First(i => i.Section?.Id == song.Sections[2].Id);
+        Assert.EndsWith("· in A", plan.At(chorus2.PlanStart + 1).NowDetail, StringComparison.Ordinal); // NOW says the section's key
+        Assert.DoesNotContain(" in ", plan.At(plan.Items.First(i => i.Section?.Id == song.Sections[1].Id).PlanStart + 1).NowDetail, StringComparison.Ordinal);
 
         // Two semitones down for the service: G becomes F, the A chorus becomes G.
         var down = Core.Planning.PlanOptions.For(song) with { KeyOffset = -2 };

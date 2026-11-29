@@ -553,6 +553,9 @@ public sealed class SongPlan
             var k = (int)Math.Floor(SongGrid.TimeToBar(planSec) - SongGrid.TimeToBar(item.PlanStart) + ToleranceSec / barLen) + 1;
             k = Math.Clamp(k, 1, Math.Max(1, item.LengthBars));
             nowDetail = $"bar {k.ToString(CultureInfo.InvariantCulture)} / {item.LengthBars.ToString(CultureInfo.InvariantCulture)}";
+            // M12: a section in a key of its own says which, as heard (its key moved by the entry's).
+            if (Music.Key.TryParse(item.Section?.Section.Key, out var own))
+                nowDetail += $" · in {own.Transpose(item.KeyTotal).ToDisplayString()}";
         }
 
         var nowPass = item.IsOpen ? "until cued" : item.Passes > 1 ? $"pass {item.Pass.ToString(CultureInfo.InvariantCulture)} of {item.Passes.ToString(CultureInfo.InvariantCulture)}" : string.Empty;

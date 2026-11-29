@@ -338,7 +338,7 @@
                   </Grid>
                   <!-- The transition into the next song (SL-20): click for the popover (SL-21) -->
                   <Button Classes="chip" Tag="{Binding Id}" Click="OnTransitionChipClick" IsVisible="{Binding HasChip}" Margin="22,0,0,0"
-                          ToolTip.Tip="Transition into the next song" AutomationProperties.Name="{Binding ChipText}">
+                          ToolTip.Tip="{Binding ChipTip}" AutomationProperties.Name="{Binding ChipText}">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                       <c:Icon Glyph="transition" IconSize="16" VerticalAlignment="Center" /> <!-- smaller, its lines blur -->
                       <TextBlock Text="{Binding ChipText}" VerticalAlignment="Center" />

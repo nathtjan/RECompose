@@ -90,6 +90,9 @@ public sealed class SetlistRowViewModel(ServiceEntry entry, int index) : Observa
 
     public required string ChipText { get; init; }
 
+    /// <summary>"Transition into the next song", with what fits the keys and tempos when transition suggestions are on (M12).</summary>
+    public string ChipTip { get; init; } = "Transition into the next song";
+
     /// <summary>Every row but the last has a transition into the next song.</summary>
     public required bool HasChip { get; init; }
 
@@ -428,6 +431,9 @@ public sealed class SetlistViewModel : ObservableObject
             LengthText = p.Plan is { IsEmpty: false } plan ? ArrangementSummary.Totals(plan) : string.Empty,
             ChipText = ServiceText.Chip(p.Entry.TransitionAfter, nextKey, next?.Song is { } nb ? nb.Bpm * next.Entry.TempoFactor : null),
             HasChip = next is not null,
+            ChipTip = next is not null && _main.TransitionHintFor(song, p.Entry, next.Song, next.Entry) is { } hint
+                ? $"Transition into the next song. Suggested: {hint.Text}"
+                : "Transition into the next song",
             Problem = problem,
         };
     }

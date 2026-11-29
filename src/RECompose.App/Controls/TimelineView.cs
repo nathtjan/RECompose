@@ -693,6 +693,27 @@ public sealed class TimelineView : Control
                 DrawSections(context, song, width);
             DrawCues(context, song, width);
             DrawLanes(context, song, width);
+            if (!owner.Heard)
+                DrawTrim(context, song, width);
+        }
+
+        /// <summary>M12: the silence trimmed at the start and end, dimmed on the written clock (the song doesn't play it).</summary>
+        private void DrawTrim(DrawingContext context, SongViewModel song, double width)
+        {
+            using var dim = context.PushOpacity(0.6);
+            var shade = owner.Brush("bg-app");
+            if (song.Model.StartSec is { } start && start > 0)
+            {
+                var x = Math.Clamp(owner.XAt(start), 0, width);
+                if (x > 0)
+                    context.FillRectangle(shade, new Rect(0, RulerHeight, x, Bounds.Height - RulerHeight));
+            }
+            if (song.Model.EndSec is { } end && end < song.DurationSec)
+            {
+                var x = Math.Clamp(owner.XAt(end), 0, width);
+                if (x < width)
+                    context.FillRectangle(shade, new Rect(x, RulerHeight, width - x, Bounds.Height - RulerHeight));
+            }
         }
 
         /// <summary>AUTO-4: ◆ and the name at every place the plan plays a cue's source time (as heard), or at that time (as written).</summary>
