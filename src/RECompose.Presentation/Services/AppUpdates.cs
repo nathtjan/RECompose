@@ -4,13 +4,27 @@ using Velopack.Sources;
 
 namespace RECompose.Presentation.Services;
 
+/// <summary>What the app needs from the updater; <see cref="AppUpdates"/> is the real one, tests use a fake.</summary>
+public interface IAppUpdates
+{
+    bool IsInstalled { get; }
+
+    /// <summary>
+    /// Checks and downloads a newer release; returns its version, or null when there is none or it failed. <paramref name="found"/>
+    /// hears the version before the download starts, <paramref name="progress"/> its percentage (0 to 100), both on any thread.
+    /// </summary>
+    Task<string?> DownloadAsync(Action<string>? found = null, Action<int>? progress = null);
+
+    bool InstallOnQuit();
+}
+
 /// <summary>
 /// Updates (PLAT-70) with Velopack from the GitHub releases: a newer release is downloaded in the background and installed
 /// after the app quits, never while it plays or is in Perform (the caller decides). An app that was not installed (a
 /// development build or the CI zip) never updates. Settings, the library, the cache and the key live outside the install
 /// folder, so an update keeps them.
 /// </summary>
-public sealed class AppUpdates
+public sealed class AppUpdates : IAppUpdates
 {
     public const string Repository = "https://github.com/nathtjan/RECompose";
 
@@ -22,8 +36,7 @@ public sealed class AppUpdates
     /// <summary>The version downloaded and waiting for the app to quit, or null.</summary>
     public string? ReadyVersion => (_ready ?? (IsInstalled ? _manager.UpdatePendingRestart : null))?.Version.ToString();
 
-    /// <summary>Checks and downloads a newer release; returns its version, or null when there is none or it failed.</summary>
-    public async Task<string?> DownloadAsync()
+    public async Task<string?> DownloadAsync(Action<string>? found = null, Action<int>? progress = null)
     {
         if (!IsInstalled)
             return null;
@@ -31,7 +44,8 @@ public sealed class AppUpdates
         {
             if (await _manager.CheckForUpdatesAsync().ConfigureAwait(false) is not { } update)
                 return ReadyVersion;
-            await _manager.DownloadUpdatesAsync(update).ConfigureAwait(false);
+            found?.Invoke(update.TargetFullRelease.Version.ToString());
+            await _manager.DownloadUpdatesAsync(update, progress).ConfigureAwait(false);
             _ready = update.TargetFullRelease;
             AppLog.Write("App", $"Update {_ready.Version} downloaded; it installs when RECompose quits");
             return ReadyVersion;

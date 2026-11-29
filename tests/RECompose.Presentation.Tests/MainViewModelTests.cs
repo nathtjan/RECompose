@@ -142,6 +142,73 @@ public sealed class MainViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task A_check_by_hand_says_checking_then_downloading_with_its_progress_then_ready()
+    {
+        await using var vm = NewViewModel();
+        await vm.InitializeAsync();
+        var updates = new PausedUpdates();
+        vm.Updates = updates;
+
+        var check = vm.CheckUpdatesAsync(manual: true);
+        Assert.Equal("Checking for updates…", vm.UpdateCheckText);
+        Assert.False(vm.CheckForUpdatesCommand.CanExecute(null)); // one check at a time
+
+        await updates.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        updates.Found!("1.4.0");
+        Assert.Equal("Downloading 1.4.0…", vm.UpdateCheckText);
+        updates.Progress!(42);
+        updates.Progress!(42);
+        Assert.Equal("Downloading 1.4.0… 42%", vm.UpdateCheckText);
+
+        updates.Finish.SetResult("1.4.0");
+        await check;
+        await Eventually(() => vm.HasUpdate, 5000);
+        Assert.Equal("Update 1.4.0 ready. It installs when you quit.", vm.UpdateCheckText);
+        Assert.True(vm.CheckForUpdatesCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task A_background_download_shows_in_settings_and_a_failed_one_says_so()
+    {
+        await using var vm = NewViewModel();
+        await vm.InitializeAsync();
+        var updates = new PausedUpdates();
+        vm.Updates = updates;
+
+        var check = vm.CheckUpdatesAsync(); // in the background: nothing to say until a version is found
+        await updates.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(string.Empty, vm.UpdateCheckText);
+        updates.Found!("1.4.0");
+        updates.Progress!(7);
+        Assert.Equal("Downloading 1.4.0… 7%", vm.UpdateCheckText);
+
+        updates.Finish.SetResult(null);
+        await check;
+        await Eventually(() => vm.CheckForUpdatesCommand.CanExecute(null), 5000);
+        Assert.Equal("Version 1.4.0 could not be downloaded. The log has the details.", vm.UpdateCheckText);
+        Assert.False(vm.HasUpdate);
+    }
+
+    /// <summary>An updater that waits until the test says the download is over.</summary>
+    private sealed class PausedUpdates : IAppUpdates
+    {
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource<string?> Finish { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Action<string>? Found { get; private set; }
+        public Action<int>? Progress { get; private set; }
+        public bool IsInstalled => true;
+        public bool InstallOnQuit() => false;
+
+        public Task<string?> DownloadAsync(Action<string>? found = null, Action<int>? progress = null)
+        {
+            Found = found;
+            Progress = progress;
+            Started.SetResult();
+            return Finish.Task;
+        }
+    }
+
+    [Fact]
     public async Task Imports_a_stems_folder_with_review_lane_order_outputs_and_peaks()
     {
         await using var vm = NewViewModel();
