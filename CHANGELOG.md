@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.4.1
+
+### Changed
+
+- To start restarts the section that is playing, instead of the song. In Service lock it needs a held press.
+- In Perform, the keys that split, delete and reorder do nothing, and Service lock also holds the keys that mark, add cues and move the playhead.
+- Saving the SONG tab can be undone.
+- Restoring an earlier version of a song waits until the song is stopped.
+- The bottom bar's CPU is now the app's and the engine's share of the processor, as Task Manager and Activity Monitor show it. The audio engine's load, which warns of dropouts, is the new Audio load figure.
+
+### Fixed
+
+- PANIC works from the keyboard, with Ctrl+Shift+Space or Ctrl+. (Cmd+. on macOS too), and other key bindings with Ctrl work in Perform.
+- Vamp, Repeat, End, Loop, GO and Cancel keys work in Prepare too, and the number keys jump to a section, or with Shift to an item of the plan.
+- A key or tempo typed in the song header or in Perform changes the song that is loaded, not the one selected in the service.
+- After an output change, the next song is loaded again, so it plays on the new outputs.
+- Undo takes back only what that step changed. It no longer reverts edits saved since.
+- Restoring an earlier version brings back its faders and its stems.
+- A fader moved just before another song loads is no longer lost.
+- A damaged pad library no longer leads to the deletion of pad keys RECompose made, and a damaged song library is rebuilt from the songs.
+- Typing "NaN" or "Infinity" in a number field is refused; it could stop the song from saving.
+- The service list follows changes to a song's title, key, tempo and length.
+- Dropping several files imports their folder once, and dropping a service file imports the service.
+- An audio engine that stops while it is restarting is started again.
+- A very large number in the quick order no longer causes an error.
+- The bottom bar counts every dropout and shows the audio device's own latency.
+- The column headings in SECTIONS no longer run together, and Settings keeps its tabs in one column.
+
 ## 0.4.0
 
 ### New
