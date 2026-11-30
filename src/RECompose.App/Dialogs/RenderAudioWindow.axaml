@@ -7,13 +7,13 @@
         x:Class="RECompose.App.Dialogs.RenderAudioWindow"
         x:DataType="vm:RenderAudioViewModel"
         Title="Render audio"
-        Width="560" Height="640"
+        Width="560" Height="640" MinWidth="560" MinHeight="480"
         WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False">
   <DockPanel Margin="20">
     <StackPanel DockPanel.Dock="Top" Spacing="2" Margin="0,0,0,12">
       <TextBlock Classes="label" Text="RENDER AUDIO" />
-      <TextBlock Classes="title" Text="{Binding SongTitle}" />
+      <TextBlock Classes="title" Text="{Binding SongTitle}" TextWrapping="Wrap" />
       <TextBlock Classes="meta" TextWrapping="Wrap" Text="As it plays now: the chosen arrangement, key and tempo. Each ticked item becomes one file." />
     </StackPanel>
 

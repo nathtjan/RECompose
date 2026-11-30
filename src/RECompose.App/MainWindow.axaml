@@ -1264,14 +1264,15 @@
                     <TextBox x:Name="SingerRangeBox" Text="{Binding Song.SingerRangeText}" PlaceholderText="A2–E4" Width="140"
                              ToolTip.Tip="The lowest and highest note of the singer who leads this song; saved with Save song details" />
                   </StackPanel>
-                  <StackPanel Orientation="Horizontal" Spacing="16" IsEnabled="{Binding Song.AnalysisEnabled}">
+                  <WrapPanel Orientation="Horizontal" ItemSpacing="16" LineSpacing="6" IsEnabled="{Binding Song.AnalysisEnabled}">
                     <CheckBox x:Name="SongAnalysisOff" Content="Off for this song" IsChecked="{Binding Song.AnalysisOff}" />
                     <CheckBox Content="Key off" IsChecked="{Binding Song.KeyAnalysisOff}" IsEnabled="{Binding !Song.AnalysisOff}" />
                     <CheckBox Content="Tempo off" IsChecked="{Binding Song.TempoAnalysisOff}" IsEnabled="{Binding !Song.AnalysisOff}" />
                     <CheckBox Content="Loudness off" IsChecked="{Binding Song.LoudnessAnalysisOff}" IsEnabled="{Binding !Song.AnalysisOff}" />
-                  </StackPanel>
+                  </WrapPanel>
                 </StackPanel>
-                <StackPanel Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="2" Spacing="4">
+                <!-- MaxWidth: a long path measured unwrapped would otherwise widen the fields column and push SMART ANALYSIS off the window -->
+                <StackPanel Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="2" Spacing="4" MaxWidth="440" HorizontalAlignment="Left">
                   <TextBlock Classes="label" Text="SOURCE FOLDER" />
                   <TextBlock Classes="mono" Text="{Binding Song.SourceFolder}" TextWrapping="Wrap" />
                 </StackPanel>

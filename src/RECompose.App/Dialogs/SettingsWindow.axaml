@@ -8,7 +8,7 @@
         x:Class="RECompose.App.Dialogs.SettingsWindow"
         x:DataType="vm:SettingsViewModel"
         Title="Settings"
-        Width="760" Height="720" MinHeight="420"
+        Width="760" Height="720" MinWidth="680" MinHeight="420"
         WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False">
   <DockPanel Margin="20">
@@ -185,13 +185,16 @@
                       ToolTip.Tip="The profile in force goes back to the page-turner keys" />
               <TextBlock Classes="title" Text="Controls" />
             </DockPanel>
-            <Grid ColumnDefinitions="180,*,Auto,Auto,Auto" ColumnSpacing="8">
+            <Grid ColumnDefinitions="180,*" RowDefinitions="Auto,Auto" RowSpacing="8">
               <TextBlock Classes="label" Text="PROFILE" VerticalAlignment="Center" />
               <ComboBox x:Name="ProfileSelect" Grid.Column="1" ItemsSource="{Binding ProfileNames}" SelectedItem="{Binding ActiveProfile}" HorizontalAlignment="Stretch"
                         AutomationProperties.Name="Control profile" ToolTip.Tip="Panic and the profile buttons work in every profile" />
-              <Button Grid.Column="2" Content="New…" Command="{Binding NewProfileCommand}" AutomationProperties.Name="New control profile" />
-              <Button Grid.Column="3" Content="Rename…" Command="{Binding RenameProfileCommand}" AutomationProperties.Name="Rename control profile" />
-              <Button Grid.Column="4" Content="Delete" Command="{Binding DeleteProfileCommand}" AutomationProperties.Name="Delete control profile" />
+              <!-- Under the profile, not beside it: beside it they squeezed the profile to nothing in a narrow window -->
+              <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                <Button Content="New…" Command="{Binding NewProfileCommand}" AutomationProperties.Name="New control profile" />
+                <Button Content="Rename…" Command="{Binding RenameProfileCommand}" AutomationProperties.Name="Rename control profile" />
+                <Button Content="Delete" Command="{Binding DeleteProfileCommand}" AutomationProperties.Name="Delete control profile" />
+              </StackPanel>
             </Grid>
             <TextBlock Classes="meta" TextWrapping="Wrap"
                        Text="Press Learn, then a key, a note, a controller or a foot pedal. Two presses within 250 ms count once. A pedal acts when it is pressed. For pads from a keyboard, press the lowest note and then the highest." />
@@ -205,10 +208,11 @@
                 <DataTemplate x:DataType="vm:ControlRow">
                   <StackPanel>
                     <TextBlock Classes="label" Text="{Binding Header}" IsVisible="{Binding HasHeader}" Margin="0,10,0,2" />
-                    <Grid ColumnDefinitions="150,*,Auto,Auto,Auto" Margin="0,3" ColumnSpacing="8">
-                      <TextBlock Grid.Column="0" Text="{Binding Name}" VerticalAlignment="Center" FontWeight="SemiBold" />
-                      <TextBlock Grid.Column="1" Classes="mono" Text="{Binding Inputs}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+                    <!-- The options go on a line of their own: beside Learn and Clear they ran out of the window -->
+                    <Grid ColumnDefinitions="150,*,Auto,Auto" RowDefinitions="Auto,Auto" Margin="0,3" ColumnSpacing="8">
+                      <TextBlock Grid.Column="0" Text="{Binding Name}" VerticalAlignment="Center" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                      <TextBlock Grid.Column="1" Classes="mono" Text="{Binding Inputs}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Inputs}" />
+                      <WrapPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Orientation="Horizontal" ItemSpacing="8" LineSpacing="6">
                         <CheckBox Content="{Binding OptionLabel}" IsChecked="{Binding Option}" IsVisible="{Binding HasOption}" />
                         <ComboBox ItemsSource="{x:Static vm:ControlRow.TimingChoices}" SelectedItem="{Binding Timing}" IsVisible="{Binding HasTiming}" MinWidth="150"
                                   AutomationProperties.Name="Takes effect" ToolTip.Tip="When this key's jump takes effect" />
@@ -216,9 +220,9 @@
                                   AutomationProperties.Name="Extra passes" ToolTip.Tip="How many extra passes" />
                         <CheckBox Content="Short press in lock" IsChecked="{Binding AllowInLock}" IsVisible="{Binding HasLockOption}"
                                   ToolTip.Tip="In Service lock this works with a short press too; otherwise it needs a held press" />
-                      </StackPanel>
-                      <Button Grid.Column="3" Content="{Binding LearnLabel}" Command="{Binding LearnCommand}" MinWidth="120" AutomationProperties.Name="Learn" />
-                      <Button Grid.Column="4" Content="Clear" Command="{Binding ClearCommand}" />
+                      </WrapPanel>
+                      <Button Grid.Column="2" Content="{Binding LearnLabel}" Command="{Binding LearnCommand}" MinWidth="96" AutomationProperties.Name="Learn" />
+                      <Button Grid.Column="3" Content="Clear" Command="{Binding ClearCommand}" />
                     </Grid>
                   </StackPanel>
                 </DataTemplate>

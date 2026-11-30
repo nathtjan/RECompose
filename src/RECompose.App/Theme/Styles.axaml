@@ -236,6 +236,10 @@
     <Setter Property="CornerRadius" Value="{DynamicResource radius-m-corner}" />
     <Setter Property="MinHeight" Value="{DynamicResource size-key-compact}" />
   </Style>
+  <!-- A long choice (a device name) ends in an ellipsis instead of being cut at the arrow -->
+  <Style Selector="ComboBox /template/ ContentControl#ContentPresenter TextBlock">
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+  </Style>
 
   <!-- A readout typed into in place (double-click KEY or TEMPO): no minimum size, so the row and the column never move. -->
   <Style Selector="TextBox.inline">

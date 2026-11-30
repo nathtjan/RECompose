@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A tour of the real windows with a demo song and service, saved as PNGs: set REC_SHOTS to a folder and run this class
 // alone (it skips otherwise). The engine plays with no device, so the tour moves time by rendering.
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Threading;
@@ -228,6 +229,10 @@ public sealed class ScreenshotTour
             vm.ApplySongEditsCommand.Execute(null);
             await Settle();
             Shot(window, "m12-02-song-tab-suggestions.png");
+            window.Width = 1280; // the narrowest the window goes
+            await Settle();
+            Shot(window, "m12-02b-song-tab-narrow.png");
+            window.Width = 1440;
 
             vm.AcceptKeyCommand.Execute(null);
             vm.AcceptTempoCommand.Execute(null);
@@ -272,6 +277,240 @@ public sealed class ScreenshotTour
         File.WriteAllLines(Out("m12-log.txt"), log);
     }
 
+    /// <summary>
+    /// Every window at its smallest, every tab, with long names and a long path: controls cut off by the window or a
+    /// scroller that cannot scroll that way, and text cut inside its own box. Written to overflow.txt with a shot of each state.
+    /// </summary>
+    [Fact]
+    public async Task OverflowTour()
+    {
+        if (Environment.GetEnvironmentVariable("REC_SHOTS") is null)
+            Assert.Skip("Set REC_SHOTS to a folder to take the tour.");
+        Environment.SetEnvironmentVariable("RECOMPOSE_NO_DEVICE", "1");
+        var executable = Path.Combine(AppContext.BaseDirectory, EnginePaths.ExecutableFileName);
+        var root = Path.Combine(Path.GetTempPath(), "rec-tour");
+        var endpoint = Path.Combine(Path.GetTempPath(), $"rec-{Guid.NewGuid():N}"[..14] + ".sock");
+        var report = new List<string>();
+
+        void Check(TopLevel top, string where, string shot)
+        {
+            Dispatcher.UIThread.RunJobs();
+            var found = Overflows(top);
+            if (top is Window w)
+            {
+                Dispatcher.UIThread.RunJobs();
+                AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                if (w.CaptureRenderedFrame() is { } frame)
+                    frame.Save(Out("ovf-" + shot + ".png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+                else
+                    report.Add($"(no frame for {shot})");
+            }
+            // Below the fold too: each scroller a page at a time, then back.
+            foreach (var sv in top.GetVisualDescendants().OfType<ScrollViewer>().Where(s => s.IsEffectivelyVisible && s.Extent.Height > s.Viewport.Height + 1).ToList())
+            {
+                var start = sv.Offset;
+                for (var y = sv.Viewport.Height; y < sv.Extent.Height; y += Math.Max(40, sv.Viewport.Height - 40))
+                {
+                    sv.Offset = new Vector(start.X, y);
+                    Dispatcher.UIThread.RunJobs();
+                    found.AddRange(Overflows(top).Where(f => !found.Any(g => Key(g) == Key(f))));
+                }
+                sv.Offset = start;
+                Dispatcher.UIThread.RunJobs();
+            }
+            static string Key(string f) => f.Split(" at ")[0]; // the same control, wherever the scroll put it
+            report.Add($"== {where}: {found.Count}");
+            report.AddRange(found.Select(f => "  " + f));
+        }
+
+        await HeadlessApp.RunAsync(async () =>
+        {
+            var store = new DataStore(Path.Combine(root, "data-" + Guid.NewGuid().ToString("N")[..6]));
+            var folder = Path.Combine(root, "Sunday Services Archive 2026", "November", "Morning Light - Live at the Gathering - Extended Worship Version - Bb - 72bpm");
+            var a = MakeSong(folder, "morning", "Morning Light (Live at the Gathering 2026, Extended Worship Version)", "B♭", 72);
+            var b = MakeStemsOnlySong(Path.Combine(root, "Firm Foundation"), "firm", "Firm Foundation He Won't Fail Medley With Tag");
+            store.SaveSong(a);
+            store.SaveSong(b);
+            store.SaveLibrary(new LibraryIndex { Songs = [SongSummary.From(a), SongSummary.From(b)] });
+            var first = ServiceEdit.NewEntry(a) with { Arrangement = ArrangementChoice.OfVariant("sunday"), TransitionAfter = new Transition { Type = TransitionType.Crossfade } };
+            var service = new Service { Id = "sun", Name = "Sunday 10:30 Morning Worship Celebration Service", Date = new DateTime(2026, 11, 29), Entries = [first, ServiceEdit.NewEntry(b) with { KeyOffset = -2 }] };
+            store.SaveService(service);
+
+            await using var vm = new MainViewModel(store, new EngineHostOptions(executable, endpoint) { IdleExitSeconds = 3 }, new EngineTools(executable),
+                new AvaloniaDispatcher(), new AcceptingDialogs(), new SpeechModel(store.Root, allowDownload: false));
+            var window = new MainWindow { DataContext = vm, Width = 1280, Height = 760 };
+            window.Show();
+            await vm.InitializeAsync();
+            await Settle();
+            Check(window, "main, nothing loaded", "main-empty");
+
+            await vm.LoadEntryAsync(first.Id);
+            for (var i = 0; i < 100 && vm.Song!.Tracks.Any(t => t.Peaks is null); i++)
+                await Settle(50);
+            await vm.SmartAnalyseAsync(a.Id, byHand: true);
+            for (var i = 0; i < 300 && vm.Song!.Model.KeyAnalysis is null; i++)
+                await Settle(100);
+            vm.Sections.ShowKeys = true; // the key column, off by default
+            foreach (var tab in new[] { MainViewModel.EntryTab, MainViewModel.SectionsTab, MainViewModel.CuesTab, MainViewModel.LogTab, MainViewModel.MixerTab, MainViewModel.SongTab, MainViewModel.TimecodeTab })
+            {
+                vm.SelectedTab = tab;
+                await Settle();
+                Check(window, $"main, tab {tab}", $"main-tab{tab}");
+            }
+            vm.IsPerform = true;
+            await Settle(1000);
+            Check(window, "perform", "perform");
+            vm.IsPerform = false;
+            await Settle();
+
+            var settingsVm = new SettingsViewModel(vm, new AudioSettingsViewModel(
+                [new DeviceTypeInfo("Windows Audio", ["Speakers (Realtek High Definition Audio)", "Focusrite USB"])],
+                new DeviceInfo("Windows Audio", "Speakers (Realtek High Definition Audio)", 48000, 256, ["Out 1", "Out 2", "Out 3", "Out 4"], [44100, 48000], [128, 256, 512], 312),
+                new Core.Settings.AudioSettings()), SettingsTab.Audio);
+            var settings = new SettingsWindow { DataContext = settingsVm };
+            settings.Show();
+            settings.Width = Math.Max(settings.MinWidth, 680);
+            settings.Height = Math.Max(settings.MinHeight, 420);
+            foreach (var tab in Enum.GetValues<SettingsTab>())
+            {
+                settingsVm.SelectedIndex = (int)tab;
+                await Settle();
+                if (tab == SettingsTab.Controls)
+                {
+                    Check(settings, "settings Controls, the short list", "settings-Controls-short");
+                    settingsVm.Controls.ShowMore = true; // every section type, tiles, pads and faders
+                    await Settle();
+                }
+                Check(settings, $"settings {tab} at {settings.Width}x{settings.Height}", $"settings-{tab}");
+                if (tab == SettingsTab.Controls)
+                {
+                    var rows = settings.FindControl<ItemsControl>("ControlRows")!;
+                    var scroller = rows.GetVisualAncestors().OfType<ScrollViewer>().First();
+                    scroller.Offset = new Vector(0, rows.TranslatePoint(default, scroller.Content as Visual ?? scroller)!.Value.Y + 400);
+                    await Settle();
+                    Shot(settings, "ovf-settings-Controls-sections.png");
+                }
+            }
+            settings.Close();
+
+            var transition = new TransitionWindow { DataContext = new TransitionViewModel(first.TransitionAfter, a.Title, b.Title, null, 72, null) };
+            transition.Show();
+            await Settle();
+            Check(transition, "transition", "transition");
+            transition.Close();
+
+            var render = new RenderAudioViewModel(a.Title, [new("Tracks", new RenderSource(RenderSourceKind.Track, "Lead Vox", "lead-vox"))], 48000, canWriteAac: true);
+            var renderWindow = new RenderAudioWindow { DataContext = render };
+            renderWindow.Show();
+            renderWindow.Width = renderWindow.MinWidth;
+            renderWindow.Height = renderWindow.MinHeight;
+            await Settle();
+            Check(renderWindow, "render audio at min", "render");
+            renderWindow.Close();
+
+            var files = Enumerable.Range(0, 11).Select(k => $"{folder}/OB Pad Warm Analog Strings {k}.wav").ToList();
+            var set = new PadSet { Id = "ob", Name = "OB Pad Warm Analog Strings", Folder = folder, Samples = Enumerable.Range(0, 11).ToDictionary(k => k, k => files[k]) };
+            var padWindow = new PadSetWindow
+            {
+                DataContext = new PadSetEditViewModel(set, null, isImport: true, "This looks like a pad set.", canImportAsSong: true,
+                    _ => Task.CompletedTask, (_, _) => Task.CompletedTask, _ => Task.FromResult<string?>(null)),
+            };
+            padWindow.Show();
+            padWindow.Width = padWindow.MinWidth;
+            padWindow.Height = padWindow.MinHeight;
+            await Settle();
+            Check(padWindow, "pad set at min", "padset");
+            padWindow.Close();
+
+            var scan = await new ImportService(store, new EngineTools(executable)).ScanAsync(folder, []);
+            var review = new ImportReviewWindow { DataContext = new ImportReviewViewModel(scan, 4) };
+            review.Show();
+            review.Width = review.MinWidth;
+            review.Height = review.MinHeight;
+            await Settle();
+            Check(review, "import review at min", "import");
+            review.Close();
+            window.Close();
+        }, TestContext.Current.CancellationToken, timeoutMs: 600000);
+
+        File.WriteAllLines(Out("overflow.txt"), report);
+    }
+
+    /// <summary>Visible controls that stick out of what shows them with no scrolling that way, and text cut in its own box.</summary>
+    private static List<string> Overflows(TopLevel top)
+    {
+        var found = new List<string>();
+        var reported = new HashSet<Visual>();
+        foreach (var c in top.GetVisualDescendants().OfType<Control>())
+        {
+            if (!c.IsEffectivelyVisible || c.Bounds.Width < 1 || c.Bounds.Height < 1 || TopLevel.GetTopLevel(c) != top)
+                continue;
+            if (c.GetVisualAncestors().Any(reported.Contains))
+                continue;
+            // A control's own parts (scroll bar arrows, slider tracks, the drop-down's popup and glyph) are its business.
+            if (c is Avalonia.Controls.Primitives.Popup or Avalonia.Controls.Primitives.Thumb or Viewbox || c.GetType().Name == "ViewboxContainer"
+                || c.GetVisualAncestors().Any(a => a is Avalonia.Controls.Primitives.ScrollBar or Slider or Viewbox))
+                continue;
+            if (c.TranslatePoint(default, top) is not { } at)
+                continue;
+            var r = new Rect(at, c.Bounds.Size);
+            double left = 0, right = top.Bounds.Width, topY = 0, bottom = top.Bounds.Height;
+            bool scrollX = false, scrollY = false;
+            foreach (var a in c.GetVisualAncestors().OfType<Control>())
+            {
+                if (a == top)
+                    break;
+                if (a.TranslatePoint(default, top) is not { } aat)
+                    continue;
+                var ar = new Rect(aat, a.Bounds.Size);
+                if (a is ScrollViewer sv)
+                {
+                    scrollX |= sv.HorizontalScrollBarVisibility != Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled;
+                    scrollY |= sv.VerticalScrollBarVisibility != Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled;
+                }
+                if (a is ScrollViewer or Avalonia.Controls.Presenters.ScrollContentPresenter || a.ClipToBounds)
+                {
+                    if (!scrollX) { left = Math.Max(left, ar.Left); right = Math.Min(right, ar.Right); }
+                    if (!scrollY) { topY = Math.Max(topY, ar.Top); bottom = Math.Min(bottom, ar.Bottom); }
+                }
+            }
+            var what = Describe(c);
+            if (r.Left >= right || r.Right <= left || r.Top >= bottom || r.Bottom <= topY)
+                continue; // wholly out of view: scrolled away, or a hidden part
+            if ((!scrollX && (r.Right > right + 1 || r.Left < left - 1)) || (!scrollY && (r.Bottom > bottom + 1 || r.Top < topY - 1)))
+            {
+                found.Add($"CUT {what} at {r} shown in x {left:0}-{right:0} y {topY:0}-{bottom:0}");
+                reported.Add(c);
+                continue;
+            }
+            if (c is TextBlock tb && tb.TextTrimming == Avalonia.Media.TextTrimming.None && tb.TextLayout is { } layout)
+            {
+                var inner = tb.Bounds.Deflate(tb.Padding);
+                // Wrapped text only needs its height; its lines measure a pixel or two over the box after rounding.
+                var wide = tb.TextWrapping == Avalonia.Media.TextWrapping.NoWrap && layout.WidthIncludingTrailingWhitespace > inner.Width + 1.5;
+                if (wide || layout.Height > inner.Height + 1.5)
+                {
+                    found.Add($"TEXT {what} needs {layout.WidthIncludingTrailingWhitespace:0}x{layout.Height:0} in {inner.Width:0}x{inner.Height:0}");
+                    reported.Add(c);
+                }
+            }
+        }
+        return found;
+    }
+
+    private static string Describe(Control c)
+    {
+        var text = c switch
+        {
+            TextBlock t => t.Text,
+            ContentControl cc => cc.Content as string,
+            TextBox tb => tb.Text,
+            _ => null,
+        };
+        var path = string.Join("/", c.GetVisualAncestors().OfType<Control>().Where(a => a.Name is not null).Take(2).Select(a => a.Name).Reverse());
+        return $"{c.GetType().Name}{(c.Name is null ? "" : "#" + c.Name)} \"{text}\" in {path}";
+    }
+
     private static string Out(string name) => Path.Combine(Environment.GetEnvironmentVariable("REC_SHOTS")!, name);
 
     private static async Task Settle(int ms = 600)
@@ -287,6 +526,7 @@ public sealed class ScreenshotTour
     private static void Shot(Window window, string name)
     {
         Dispatcher.UIThread.RunJobs();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
         window.CaptureRenderedFrame()!.Save(Out(name), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
     }
 
