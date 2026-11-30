@@ -1334,7 +1334,8 @@
     <Border Grid.Row="3" Classes="statusbar" Height="26" IsVisible="{Binding IsPrepare}">
       <DockPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
-          <TextBlock Classes="meta" Text="{Binding StatsCpu}" VerticalAlignment="Center" ToolTip.Tip="How much of each audio block's time the engine takes to make it, the highest in the last second." />
+          <TextBlock Classes="meta" Text="{Binding StatsCpu}" VerticalAlignment="Center" ToolTip.Tip="Processor time the app and the audio engine used in the last second, as a share of the whole computer, as Task Manager and Activity Monitor count it." />
+          <TextBlock Classes="meta" Text="{Binding StatsAudioLoad}" VerticalAlignment="Center" ToolTip.Tip="How much of each audio block's time the engine takes to make it, the highest in the last second. Near 100 % the sound breaks up." />
           <TextBlock Classes="meta" Text="{Binding StatsLatency}" VerticalAlignment="Center" ToolTip.Tip="Output latency: from the engine to the speakers." />
           <TextBlock Classes="meta" Classes.warn="{Binding XrunsWarn}" Text="{Binding StatsXruns, StringFormat='Xruns {0}'}" VerticalAlignment="Center"
                      ToolTip.Tip="Times the sound broke up, heard as a click: the device ran dry, or the engine took longer than a block to make it. A bigger buffer in Settings › Audio helps." />

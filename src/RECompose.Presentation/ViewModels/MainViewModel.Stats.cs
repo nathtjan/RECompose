@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Globalization;
 using RECompose.Core.Logging;
 using RECompose.Engine;
@@ -11,13 +13,17 @@ public sealed partial class MainViewModel
 {
     public const int LogTab = 3;
 
-    private long _xruns, _starved, _xrunBase, _starvedBase, _cpuPeakAt;
+    private long _xruns, _starved, _xrunBase, _starvedBase, _cpuPeakAt, _cpuSampledAt;
     private double _cpuPeak;
-    private string _statsCpu = "CPU –", _statsLatency = "Latency –";
+    private TimeSpan _cpuUsed;
+    private readonly Process _appProcess = Process.GetCurrentProcess();
+    private Process? _engineProcess;
+    private string _statsCpu = "CPU –", _statsAudioLoad = "Audio load –", _statsLatency = "Latency –";
     private LogEntry? _lastLog;
     private RelayCommand? _resetStats, _openLog;
 
     public string StatsCpu { get => _statsCpu; private set => Set(ref _statsCpu, value); }
+    public string StatsAudioLoad { get => _statsAudioLoad; private set => Set(ref _statsAudioLoad, value); }
     public string StatsLatency { get => _statsLatency; private set => Set(ref _statsLatency, value); }
 
     /// <summary>Dropouts the device reported plus audio blocks the engine took longer than their own length to make, since the engine started or the last reset.</summary>
@@ -47,7 +53,8 @@ public sealed partial class MainViewModel
         var now = Environment.TickCount64;
         if (s.Cpu >= _cpuPeak || now - _cpuPeakAt > 1000)
             (_cpuPeak, _cpuPeakAt) = (s.Cpu, now);
-        StatsCpu = s.DeviceOpen ? $"CPU {Math.Round(_cpuPeak * 100).ToString("0", CultureInfo.InvariantCulture)} %" : "CPU –";
+        StatsAudioLoad = s.DeviceOpen ? $"Audio load {Math.Round(_cpuPeak * 100).ToString("0", CultureInfo.InvariantCulture)} %" : "Audio load –";
+        SampleProcessCpu(now);
 
         // The device's own latency, in its own frames: the snapshot's is in plan frames, scaled by the tempo.
         StatsLatency = s.DeviceOpen && _device is { SampleRate: > 0 } d
@@ -61,6 +68,39 @@ public sealed partial class MainViewModel
             return;
         (_xruns, _starved) = (s.Xruns, s.Starved);
         RefreshCounts();
+    }
+
+    // Processor time of the app and the engine over the last second, as a share of every core: what Task Manager and Activity Monitor show.
+    private void SampleProcessCpu(long now)
+    {
+        if (now - _cpuSampledAt < 1000)
+            return;
+        var pid = _engine?.Session.ProcessId ?? 0;
+        try
+        {
+            if ((_engineProcess?.Id ?? 0) != pid)
+            {
+                _engineProcess?.Dispose();
+                _engineProcess = pid > 0 ? Process.GetProcessById(pid) : null;
+                _cpuSampledAt = 0; // a new engine starts a new measurement
+            }
+
+            _appProcess.Refresh();
+            _engineProcess?.Refresh();
+            var used = _appProcess.TotalProcessorTime + (_engineProcess?.TotalProcessorTime ?? TimeSpan.Zero);
+            if (_cpuSampledAt > 0)
+            {
+                var share = (used - _cpuUsed).TotalMilliseconds / ((now - _cpuSampledAt) * (double)Environment.ProcessorCount);
+                StatsCpu = $"CPU {Math.Max(0, share * 100).ToString("0.0", CultureInfo.InvariantCulture)} %";
+            }
+            (_cpuUsed, _cpuSampledAt) = (used, now);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or Win32Exception or NotSupportedException)
+        {
+            // The engine exited between samples; the next snapshot comes from its successor.
+            _engineProcess = null;
+            (_cpuSampledAt, StatsCpu) = (0, "CPU –");
+        }
     }
 
     private void RefreshCounts()
