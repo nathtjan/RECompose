@@ -66,6 +66,65 @@ public static class TempoEstimate
         return Math.Exp(-0.5 * octaves * octaves / (1.0 * 1.0));
     }
 
+    /// <summary>
+    /// The downbeat moved to the beat of the bar where the chords change most (chroma before against after), since the
+    /// kick alone often hits one and three alike.
+    /// </summary>
+    public static double RefineDownbeat(IReadOnlyList<float[]> chroma, double hopSec, double bpm, int beatsPerBar, double downbeatSec)
+    {
+        var beat = 60 / bpm;
+        var bar = beat * beatsPerBar;
+        if (chroma.Count == 0 || hopSec <= 0 || beatsPerBar < 2)
+            return downbeatSec;
+
+        double[] Mean(double from, double to)
+        {
+            var v = new double[12];
+            for (var f = Math.Max(0, (int)(from / hopSec)); f < Math.Min(chroma.Count, (int)(to / hopSec)); f++)
+                for (var pc = 0; pc < 12; pc++)
+                    v[pc] += chroma[f][pc];
+            return v;
+        }
+
+        static double Cosine(double[] a, double[] b)
+        {
+            double dot = 0, na = 0, nb = 0;
+            for (var i = 0; i < 12; i++)
+            {
+                dot += a[i] * b[i];
+                na += a[i] * a[i];
+                nb += b[i] * b[i];
+            }
+            return na <= 0 || nb <= 0 ? 1 : dot / Math.Sqrt(na * nb);
+        }
+
+        var end = chroma.Count * hopSec;
+        var best = 0;
+        var bestChange = double.MinValue;
+        for (var k = 0; k < beatsPerBar; k++)
+        {
+            double change = 0;
+            var n = 0;
+            for (var line = downbeatSec + k * beat; line + beat <= end; line += bar)
+            {
+                if (line - beat < 0)
+                    continue;
+                change += 1 - Cosine(Mean(line - beat, line), Mean(line, line + beat));
+                n++;
+            }
+            if (n > 0 && change / n > bestChange)
+                (best, bestChange) = (k, change / n);
+        }
+
+        // The first bar line on the new phase that is not much before the music (the estimate's downbeat came no more
+        // than a bar after it).
+        var floor = Math.Max(0, downbeatSec - bar + beat / 4) - beat / 4;
+        var moved = downbeatSec + best * beat;
+        while (moved - bar >= floor)
+            moved -= bar;
+        return Math.Round(Math.Max(0, moved), 3);
+    }
+
     internal static double[] NoveltyOf(IReadOnlyList<float> flux) => Novelty(flux);
 
     /// <summary>The envelope above its local mean (1 s window), so steady noise and level changes count for nothing.</summary>

@@ -195,10 +195,11 @@ public sealed class AnalysisService(DataStore store, IAnalysisTools tools, Speec
         bool IsDrums(Track t) => t.Group is TrackGroups.Drums or TrackGroups.Percussion;
 
         KeyAnalysis? key = null;
+        ChromaResult? harmony = null;
         if (AnalysisPolicy.Runs(settings, song, AnalysisFeature.Key))
         {
             var pitched = music.Where(t => !IsDrums(t)).ToList();
-            var chroma = await smart.ChromaAsync((pitched.Count > 0 ? pitched : music).Select(t => new MixFile(t.File)).ToList(), ct).ConfigureAwait(false);
+            var chroma = harmony = await smart.ChromaAsync((pitched.Count > 0 ? pitched : music).Select(t => new MixFile(t.File)).ToList(), ct).ConfigureAwait(false);
             if (!chroma.Ok)
                 problems.Add($"The key couldn't be found: {chroma.Problem}");
             else if (KeyDetect.Detect(chroma.Chroma) is { } found)
@@ -229,11 +230,13 @@ public sealed class AnalysisService(DataStore store, IAnalysisTools tools, Speec
                 problems.Add($"The tempo couldn't be found: {env.Problem}");
             else if (TempoEstimate.Estimate(env.Flux, env.Low) is { } found)
             {
+                // The downbeat where the chords change, when the key step heard them.
+                var downbeat = harmony is { Ok: true } h ? TempoEstimate.RefineDownbeat(h.Chroma, h.HopSec, found.Bpm, found.BeatsPerBar, found.FirstDownbeatSec) : found.FirstDownbeatSec;
                 tempo = new TempoAnalysis
                 {
                     Bpm = found.Bpm,
                     BeatsPerBar = found.BeatsPerBar,
-                    FirstDownbeatSec = found.FirstDownbeatSec,
+                    FirstDownbeatSec = downbeat,
                     Confidence = found.Confidence,
                     NeedsReview = found.NeedsReview,
                     AlternativeBpm = found.AlternativeBpm,

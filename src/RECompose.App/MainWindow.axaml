@@ -1007,7 +1007,7 @@
                 <TextBlock Grid.Column="4" Classes="label" Text="START (S)" />
                 <TextBlock Grid.Column="5" Classes="label" Text="CHART BAR" />
                 <TextBlock Grid.Column="6" Classes="label" Text="BARS" />
-                <TextBlock Grid.Column="7" Classes="label" Text="KEY" Width="220" IsVisible="{Binding ShowKeys}"
+                <TextBlock Grid.Column="7" Classes="label" Text="KEY" Width="260" IsVisible="{Binding ShowKeys}"
                            ToolTip.Tip="The key the stems are in for this section; Song key unless the song changes key" />
                 <TextBlock Grid.Column="8" Classes="label" Text="CALL" ToolTip.Tip="What the guide said where Detect found the section; play it to check the start" />
               </Grid>
@@ -1034,9 +1034,9 @@
                                FontFamily="{DynamicResource FontMono}" ToolTip.Tip="Seconds; snaps to the nearest bar" />
                       <TextBlock Grid.Column="5" Classes="mono" Text="{Binding ChartBarText}" VerticalAlignment="Center" />
                       <TextBlock Grid.Column="6" Classes="mono" Text="{Binding LengthText}" VerticalAlignment="Center" />
-                      <StackPanel Grid.Column="7" Orientation="Horizontal" Spacing="6" Width="220" Margin="0,0,8,0"
+                      <StackPanel Grid.Column="7" Orientation="Horizontal" Spacing="6" Width="260" Margin="0,0,8,0"
                                   IsVisible="{Binding $parent[ListBox].((vm:SectionsViewModel)DataContext).ShowKeys}">
-                        <ComboBox Classes="cell" Tag="section-key" ItemsSource="{Binding KeyChoices}" SelectedItem="{Binding KeyChoice}" Width="120"
+                        <ComboBox Classes="cell" Tag="section-key" ItemsSource="{Binding KeyChoices}" SelectedItem="{Binding KeyChoice}" Width="150"
                                   AutomationProperties.Name="Section key" />
                         <TextBlock Classes="meta" Text="{Binding KeyChangeText}" IsVisible="{Binding HasKeyChange}" VerticalAlignment="Center" />
                         <Button Classes="cell" Content="{Binding UseHeardKeyLabel}" Command="{Binding UseHeardKeyCommand}" IsVisible="{Binding HasHeardKey}"
@@ -1226,7 +1226,7 @@
           </TabItem>
 
           <TabItem Header="SONG">
-            <ScrollViewer>
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
               <Grid ColumnDefinitions="Auto,320,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" Margin="16" >
                 <TextBlock Grid.Row="0" Grid.Column="0" Classes="label" Text="TITLE" VerticalAlignment="Center" Margin="0,0,16,8" />
                 <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding Song.TitleText}" Margin="0,0,0,8" />
@@ -1245,10 +1245,10 @@
                   <Button Content="Re-transcribe guide" Command="{Binding RetranscribeCommand}" ToolTip.Tip="Listen to the guide track again" />
                 </StackPanel>
                 <!-- Milestone 12: what the audio says, and this song's own switches -->
-                <StackPanel Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="3" Spacing="6" Margin="0,0,0,16">
+                <StackPanel Grid.Row="0" Grid.Column="2" Grid.RowSpan="5" Spacing="6" Margin="24,0,0,8" MaxWidth="500" HorizontalAlignment="Left">
                   <TextBlock Classes="label" Text="SMART ANALYSIS" />
                   <TextBlock x:Name="AnalysisLine" Classes="meta" Text="{Binding Song.AnalysisLine}" IsVisible="{Binding Song.HasAnalysisLine}" TextWrapping="Wrap" />
-                  <StackPanel Orientation="Horizontal" Spacing="8">
+                  <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="6">
                     <Button x:Name="UseKeyButton" Content="{Binding Song.UseKeyLabel}" Command="{Binding AcceptKeyCommand}" IsVisible="{Binding Song.CanUseKey}" />
                     <Button x:Name="UseTempoButton" Content="{Binding Song.UseTempoLabel}" Command="{Binding AcceptTempoCommand}" IsVisible="{Binding Song.CanUseTempo}" />
                     <Button x:Name="TempoMapButton" Content="Use tempo map" Command="{Binding AcceptTempoMapCommand}" IsVisible="{Binding Song.CanUseTempoMap}"
@@ -1258,7 +1258,7 @@
                     <Button x:Name="ClearDetectedButton" Content="Clear detected values" Command="{Binding ClearDetectedCommand}"
                             ToolTip.Tip="Key, tempo, level and trim go back to the file name, the click or assumed" />
                     <Button x:Name="ReanalyseSmartButton" Content="Re-analyse" Command="{Binding ReanalyseSmartCommand}" ToolTip.Tip="Listen for key, tempo and loudness again" />
-                  </StackPanel>
+                  </WrapPanel>
                   <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding Song.ShowsSingerRange}">
                     <TextBlock Classes="label" Text="SINGER'S RANGE" VerticalAlignment="Center" />
                     <TextBox x:Name="SingerRangeBox" Text="{Binding Song.SingerRangeText}" PlaceholderText="A2–E4" Width="140"
@@ -1271,11 +1271,11 @@
                     <CheckBox Content="Loudness off" IsChecked="{Binding Song.LoudnessAnalysisOff}" IsEnabled="{Binding !Song.AnalysisOff}" />
                   </StackPanel>
                 </StackPanel>
-                <StackPanel Grid.Row="7" Grid.Column="0" Grid.ColumnSpan="2" Spacing="4">
+                <StackPanel Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="2" Spacing="4">
                   <TextBlock Classes="label" Text="SOURCE FOLDER" />
                   <TextBlock Classes="mono" Text="{Binding Song.SourceFolder}" TextWrapping="Wrap" />
                 </StackPanel>
-                <TextBlock Grid.Row="0" Grid.Column="2" Grid.RowSpan="6" Classes="meta" Margin="24,0,0,0" TextWrapping="Wrap" MaxWidth="420" HorizontalAlignment="Left"
+                <TextBlock Grid.Row="6" Grid.Column="2" Classes="meta" Margin="24,0,0,0" TextWrapping="Wrap" MaxWidth="420" HorizontalAlignment="Left"
                            Text="BPM, meter and first downbeat set the bar grid for the ruler, the sections and the readouts. They come from the click track after import; values typed here are kept until you press Re-analyse click." />
               </Grid>
             </ScrollViewer>

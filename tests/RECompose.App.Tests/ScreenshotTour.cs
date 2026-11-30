@@ -101,6 +101,177 @@ public sealed class ScreenshotTour
         return song with { Arrangements = [new Arrangement { Id = "sunday", Name = "Sunday", Entries = [.. parsed.Entries] }], DefaultArrangementId = "sunday" };
     }
 
+    /// <summary>
+    /// A stems-only song for smart analysis (M12): no click, no guide, no key in its name. B♭ major at 72 BPM in the form
+    /// above, chords per bar, the last chorus up a tone; drums with a kick on one and three, bass on the root, a lead vocal.
+    /// </summary>
+    private static Song MakeStemsOnlySong(string folder, string id, string title)
+    {
+        Directory.CreateDirectory(folder);
+        int[] I = [10, 0], V = [5, 0], vi = [7, 1], IV = [3, 0]; // root pitch class, minor
+        var parts = new Dictionary<string, int[][]>
+        {
+            ["Intro"] = [I, I, IV, IV], ["Verse"] = [I, V, vi, IV, I, V, vi, IV], ["Chorus"] = [IV, I, V, V, IV, I, V, I],
+            ["Bridge"] = [vi, IV, I, V, vi, IV, I, V], ["Outro"] = [I, I, IV, I],
+        };
+        var bars = new List<(int Root, bool Minor, int Shift, double Level)>();
+        var choruses = 0;
+        foreach (var (name, _, level) in Form)
+        {
+            var part = name.Split(' ')[0];
+            var shift = part == "Chorus" && ++choruses == 3 ? 2 : 0;
+            bars.AddRange(parts[part].Select(c => (c[0], c[1] == 1, shift, level)));
+        }
+        var duration = bars.Count * Bar + 4;
+        var beat = 60 / Bpm;
+        double Hz(double midi) => 440 * Math.Pow(2, (midi - 69) / 12);
+        (int Root, bool Minor, int Shift, double Level)? At(double t) => t / Bar is var b && b < bars.Count ? bars[(int)b] : null;
+
+        var rng = new Random(11);
+        var stems = new (string Name, string Group, Func<double, double> Fn)[]
+        {
+            ("Drums", TrackGroups.Drums, t =>
+            {
+                if (At(t) is not { } c) return 0;
+                var n = (int)(t / beat); var p = t - n * beat;
+                return n % 2 == 0 ? Math.Sin(2 * Math.PI * 55 * p) * Math.Exp(-p / 0.12) * 0.9 : (rng.NextDouble() * 2 - 1) * Math.Exp(-p / 0.05) * 0.5 * c.Level;
+            }),
+            ("Bass", TrackGroups.Bass, t => At(t) is { } c ? Math.Sin(2 * Math.PI * Hz(36 + (c.Root + c.Shift) % 12) * t) * 0.6 * c.Level : 0),
+            ("Keys", TrackGroups.Keys, t =>
+            {
+                if (At(t) is not { } c) return 0;
+                var root = 60 + (c.Root + c.Shift) % 12;
+                return (Math.Sin(2 * Math.PI * Hz(root) * t) + Math.Sin(2 * Math.PI * Hz(root + (c.Minor ? 3 : 4)) * t) + Math.Sin(2 * Math.PI * Hz(root + 7) * t)) / 3 * 0.7 * c.Level;
+            }),
+            ("Lead Vox", TrackGroups.Vocals, t =>
+            {
+                if (At(t) is not { } c || c.Level < 0.5 || t % beat > 0.85 * beat) return 0;
+                var steps = new[] { 0, 4, 7, 12 }; // the chord's notes, one per beat
+                return Math.Sin(2 * Math.PI * Hz(62 + (c.Root + c.Shift) % 12 + steps[(int)(t / beat) % 4]) * t) * 0.5;
+            }),
+        };
+
+        var tracks = new List<Track>();
+        foreach (var (name, group, fn) in stems)
+        {
+            var file = Path.Combine(folder, name + ".wav");
+            if (!File.Exists(file))
+                Wav(file, duration, fn);
+            tracks.Add(new Track { Id = name.ToLowerInvariant().Replace(' ', '-'), Name = name, File = file, Group = group, Channels = 1, SampleRate = Rate, Frames = (long)(duration * Rate) });
+        }
+
+        return new Song
+        {
+            Id = id, Title = title, Source = new SongSource { Path = folder }, Bpm = 120, BeatsPerBar = 4, TempoAssumed = true, TempoSource = TempoSource.Assumed,
+            MeterAssumed = true, DurationSec = duration, Tracks = tracks, MixPresets = [new MixPreset { Id = "default" }], DefaultMixPresetId = "default",
+        };
+    }
+
+    /// <summary>Milestone 12 with the real engine's analysis tools: Settings › Analysis, the SONG tab, sections and key changes, a transition.</summary>
+    [Fact]
+    public async Task SmartAnalysisTour()
+    {
+        if (Environment.GetEnvironmentVariable("REC_SHOTS") is null)
+            Assert.Skip("Set REC_SHOTS to a folder to take the tour.");
+        Environment.SetEnvironmentVariable("RECOMPOSE_NO_DEVICE", "1");
+        var executable = Path.Combine(AppContext.BaseDirectory, EnginePaths.ExecutableFileName);
+        var root = Path.Combine(Path.GetTempPath(), "rec-tour");
+        var endpoint = Path.Combine(Path.GetTempPath(), $"rec-{Guid.NewGuid():N}"[..14] + ".sock");
+        var log = new List<string>();
+
+        await HeadlessApp.RunAsync(async () =>
+        {
+            var store = new DataStore(Path.Combine(root, "data-" + Guid.NewGuid().ToString("N")[..6]));
+            var song = MakeStemsOnlySong(Path.Combine(root, "Firm Foundation"), "firm", "Firm Foundation");
+            var other = MakeSong(Path.Combine(root, "Morning Light"), "morning", "Morning Light", "B♭", 72);
+            store.SaveSong(song);
+            store.SaveSong(other);
+            store.SaveLibrary(new LibraryIndex { Songs = [SongSummary.From(song), SongSummary.From(other)] });
+            var service = new Service { Id = "sun", Name = "Sunday 10:30", Date = new DateTime(2026, 11, 29), Entries = [ServiceEdit.NewEntry(other), ServiceEdit.NewEntry(song)] };
+            store.SaveService(service);
+
+            await using var vm = new MainViewModel(store, new EngineHostOptions(executable, endpoint) { IdleExitSeconds = 3 }, new EngineTools(executable),
+                new AvaloniaDispatcher(), new AcceptingDialogs(), new SpeechModel(store.Root, allowDownload: false));
+            var window = new MainWindow { DataContext = vm, Width = 1440, Height = 900 };
+            window.Show();
+            await vm.InitializeAsync();
+            vm.SetAnalysisSettings(new Core.Analysis.AnalysisSettings
+            {
+                SingerRange = Core.Analysis.AnalysisMode.Suggest,
+                TempoMap = Core.Analysis.AnalysisMode.Suggest,
+                Loudness = Core.Analysis.AnalysisMode.Suggest,
+            });
+
+            // Settings › Analysis.
+            var settingsVm = new SettingsViewModel(vm, null, SettingsTab.Analysis);
+            var settings = new SettingsWindow { DataContext = settingsVm };
+            settings.Show();
+            await Settle();
+            Shot(settings, "m12-01-settings-analysis.png");
+            settings.Close();
+
+            // The song with stems only: analysis through the engine's chroma, envelope, loudness and pitch.
+            await vm.LoadSongAsync(song.Id);
+            for (var i = 0; i < 100 && vm.Song!.Tracks.Any(t => t.Peaks is null); i++)
+                await Settle(50);
+            var started = DateTime.UtcNow;
+            await vm.SmartAnalyseAsync(song.Id, byHand: true);
+            for (var i = 0; i < 600 && vm.Song!.Model.KeyAnalysis is null; i++)
+                await Settle(100);
+            log.Add($"analysis took {(DateTime.UtcNow - started).TotalSeconds:0.0} s");
+            log.Add($"SONG tab: {vm.Song!.AnalysisLine}");
+            log.Add($"key {vm.Song.Model.KeyAnalysis?.Key} ({vm.Song.Model.KeyAnalysis?.Confidence}), section keys {vm.Song.Model.KeyAnalysis?.SectionKeys?.Count ?? 0}");
+            log.Add($"tempo {vm.Song.Model.TempoAnalysis?.Bpm} {vm.Song.Model.TempoAnalysis?.BeatsPerBar}/4 downbeat {vm.Song.Model.TempoAnalysis?.FirstDownbeatSec} alt {vm.Song.Model.TempoAnalysis?.AlternativeBpm}");
+            log.Add($"loudness {vm.Song.Model.Loudness}; vocal {vm.Song.Model.VocalRange?.Text}; trim {vm.Song.Model.TrimAnalysis}; map {vm.Song.Model.HeardBarTimes?.Count}");
+            vm.SelectedTab = MainViewModel.SongTab;
+            vm.Song.SingerRangeText = "A2–E4";
+            vm.ApplySongEditsCommand.Execute(null);
+            await Settle();
+            Shot(window, "m12-02-song-tab-suggestions.png");
+
+            vm.AcceptKeyCommand.Execute(null);
+            vm.AcceptTempoCommand.Execute(null);
+            await Settle();
+            log.Add($"after accepting: {vm.Songs.First(s => s.Id == song.Id).MetaLine}");
+            Shot(window, "m12-03-song-tab-accepted.png");
+
+            // Sections from the audio, then the key changes they reveal.
+            vm.SelectedTab = MainViewModel.SectionsTab;
+            await vm.FindSectionsFromAudioAsync();
+            await Settle();
+            log.Add($"sections: {vm.Sections.ResultText}");
+            Shot(window, "m12-04-sections-from-audio.png");
+
+            await vm.SmartAnalyseAsync(song.Id, byHand: true); // with sections, the key per section
+            for (var i = 0; i < 300 && vm.Song.Model.KeyAnalysis?.SectionKeys is null; i++)
+                await Settle(100);
+            await Settle();
+            log.Add($"key hint: {vm.Sections.KeyHint}");
+            Shot(window, "m12-05-key-change-hint.png");
+            if (vm.Sections.HasKeyHint)
+            {
+                vm.Sections.ShowKeyChangesCommand.Execute(null);
+                vm.Sections.Rows.FirstOrDefault(r => r.HasHeardKey)?.UseHeardKeyCommand.Execute(null);
+                await Settle();
+                Shot(window, "m12-06-key-column.png");
+            }
+
+            // A transition between the two songs.
+            var transition = new TransitionViewModel(service.Entries[0].TransitionAfter, "Morning Light", "Firm Foundation",
+                Core.Music.Key.TryParse(vm.Song.Model.OriginalKey, out var k) ? k : null, vm.Song.Model.Bpm,
+                vm.TransitionHintFor(other, service.Entries[0], vm.Song.Model, service.Entries[1]));
+            log.Add($"transition: {transition.HintText}");
+            var transitionWindow = new TransitionWindow { DataContext = transition };
+            transitionWindow.Show();
+            await Settle();
+            Shot(transitionWindow, "m12-07-transition-hint.png");
+            transitionWindow.Close();
+            window.Close();
+        }, TestContext.Current.CancellationToken, timeoutMs: 600000);
+
+        File.WriteAllLines(Out("m12-log.txt"), log);
+    }
+
     private static string Out(string name) => Path.Combine(Environment.GetEnvironmentVariable("REC_SHOTS")!, name);
 
     private static async Task Settle(int ms = 600)

@@ -500,6 +500,35 @@ public class SmartAnalysisTests
     }
 
     [Fact]
+    public void A_last_chorus_up_a_tone_is_still_a_chorus()
+    {
+        int[] G = [7, 11, 14], D = [2, 6, 9], Em = [4, 7, 11], C = [0, 4, 7];
+        int[][] Up(int[][] part) => [.. part.Select(c => c.Select(n => n + 2).ToArray())];
+        int[][] intro = [Em, Em, C, C], outro = [C, C, G, G];
+        int[][] verse = [G, D, Em, C, G, D, Em, C], chorus = [C, G, D, D, C, G, D, G], bridge = [Em, C, G, D, Em, C, D, D];
+        var chroma = Chords(new[] { intro, verse, chorus, verse, chorus, bridge, Up(chorus), outro }.SelectMany(p => p));
+
+        var sections = StructureDetect.Detect(chroma, 0.1, new Core.Timing.TempoGrid(120, 4, 0), chroma.Count * 0.1);
+        var found = string.Join(", ", sections.Select(s => $"{s.Name}@{s.StartSec}"));
+        Assert.True(sections.Select(s => s.Name).SequenceEqual(["Intro", "Verse", "Chorus", "Verse", "Chorus", "Bridge", "Chorus", "Outro"]), found);
+
+        // And its key shows as a change of key, while a verse on the IV and V chords does not.
+        var spans = Core.Sections.SectionList.Describe(sections, new Core.Timing.TempoGrid(120, 4, 0), chroma.Count * 0.1).Select(s => (s.Id, s.StartSec, s.EndSec));
+        Assert.Equal([new Key(9)], KeyDetect.SectionKeys(chroma, spans, new Key(7)).Values);
+    }
+
+    [Fact]
+    public void The_downbeat_moves_to_where_the_chords_change()
+    {
+        // 72 BPM, a chord a bar from 0 s; a kick on one and three alike put the estimate two beats late.
+        int[] G = [7, 11, 14], D = [2, 6, 9], Em = [4, 7, 11], C = [0, 4, 7];
+        var chroma = Chords(Enumerable.Repeat(new[] { G, D, Em, C }, 8).SelectMany(b => b), frames: 33); // 3.3 s bars at 0.1 s
+        var beat = 60 / 72.0;
+        Assert.Equal(0, TempoEstimate.RefineDownbeat(chroma, 0.1 * 3.3333 / 3.3, 72, 4, 2 * beat), 1);
+        Assert.Equal(0, TempoEstimate.RefineDownbeat(chroma, 0.1 * 3.3333 / 3.3, 72, 4, 0), 1); // already right: stays
+    }
+
+    [Fact]
     public void A_song_too_short_or_silent_gets_no_sections()
     {
         var grid = new Core.Timing.TempoGrid(120, 4, 0);

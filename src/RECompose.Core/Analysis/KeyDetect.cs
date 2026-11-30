@@ -22,6 +22,17 @@ public static class KeyDetect
     /// <summary>The key of frames [from, to); null when they are silent.</summary>
     public static KeyResult? Detect(IReadOnlyList<float[]> chroma, int from = 0, int to = int.MaxValue)
     {
+        if (Scores(chroma, from, to) is not { } scores)
+            return null;
+        var (best, score) = scores[0];
+        var margin = score - scores[1].Score;
+        var confidence = Math.Clamp(score, 0, 1) * Math.Clamp(margin * 10, 0, 1);
+        return new KeyResult(best, Math.Round(confidence, 3), score < 0.6 || margin < 0.04, scores[1].Key);
+    }
+
+    /// <summary>All 24 keys scored against frames [from, to), best first; null when they are silent.</summary>
+    private static List<(Key Key, double Score)>? Scores(IReadOnlyList<float[]> chroma, int from, int to)
+    {
         var profile = new double[12];
         var frames = 0;
         for (var f = Math.Max(0, from); f < Math.Min(to, chroma.Count); f++)
@@ -45,11 +56,7 @@ public static class KeyDetect
             scores.Add((new Key(tonic, KeyMode.Minor), (Correlate(profile, KrumhanslMinor, tonic) + Correlate(profile, TemperleyMinor, tonic)) / 2));
         }
         scores.Sort((a, b) => b.Score.CompareTo(a.Score));
-
-        var (best, score) = scores[0];
-        var margin = score - scores[1].Score;
-        var confidence = Math.Clamp(score, 0, 1) * Math.Clamp(margin * 10, 0, 1);
-        return new KeyResult(best, Math.Round(confidence, 3), score < 0.6 || margin < 0.04, scores[1].Key);
+        return scores;
     }
 
     /// <summary>
@@ -61,12 +68,26 @@ public static class KeyDetect
         var keys = new Dictionary<string, Key>();
         foreach (var (id, start, end) in sections)
         {
-            if (end - start < 8)
+            if (end - start < 8 || Scores(chroma, (int)(start / HopSec), (int)(end / HopSec)) is not { } scores)
                 continue;
-            if (Detect(chroma, (int)(start / HopSec), (int)(end / HopSec)) is { NeedsReview: false } r && r.Key != songKey)
-                keys[id] = r.Key;
+            var (best, score) = scores[0];
+            if (best == songKey || score < 0.6)
+                continue;
+            // A few bars on the IV, V, ii or vi chord sound like their own key; a real key change wins clearly over the
+            // song's key, and by much more when its chord is one of the song's own.
+            var margin = score - scores.First(s => s.Key == songKey).Score;
+            if (margin >= (Diatonic(best, songKey) ? 0.3 : 0.1))
+                keys[id] = best;
         }
         return keys;
+    }
+
+    /// <summary>True when the tonic chord of <paramref name="key"/> is built from the notes of <paramref name="song"/>'s scale.</summary>
+    private static bool Diatonic(Key key, Key song)
+    {
+        int[] scale = song.Mode == KeyMode.Major ? [0, 2, 4, 5, 7, 9, 11] : [0, 2, 3, 5, 7, 8, 10];
+        int[] chord = [0, key.Mode == KeyMode.Major ? 4 : 3, 7];
+        return chord.All(n => scale.Contains(((key.PitchClass + n - song.PitchClass) % 12 + 12) % 12));
     }
 
     /// <summary>Pearson correlation of the profile with the key profile rotated to <paramref name="tonic"/>.</summary>

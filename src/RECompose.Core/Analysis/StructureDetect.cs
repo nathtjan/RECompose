@@ -48,7 +48,10 @@ public static class StructureDetect
                 letters[p] = -1;
                 continue;
             }
-            var match = heads.FindIndex(h => Similarity(vectors, phrases[h], phrases[p]) >= Alike);
+            // The same phrase, or the same phrase up to three semitones up or down (a last chorus after a key change).
+            var match = heads.FindIndex(h => Similarity(vectors, phrases[h], phrases[p], 0) >= Alike);
+            if (match < 0)
+                match = heads.FindIndex(h => Shifts.Any(s => Similarity(vectors, phrases[h], phrases[p], s) >= Alike));
             if (match < 0)
             {
                 heads.Add(p);
@@ -90,14 +93,16 @@ public static class StructureDetect
         return (vectors, energy);
     }
 
-    /// <summary>How alike two phrases are, bar against bar.</summary>
-    private static double Similarity(double[][] v, (int Start, int End) a, (int Start, int End) b)
+    private static readonly int[] Shifts = [1, -1, 2, -2, 3, -3];
+
+    /// <summary>How alike two phrases are, bar against bar, with <paramref name="b"/> moved down <paramref name="shift"/> semitones.</summary>
+    private static double Similarity(double[][] v, (int Start, int End) a, (int Start, int End) b, int shift)
     {
         var n = Math.Min(a.End - a.Start, b.End - b.Start);
         double sum = 0;
         for (var k = 0; k < n; k++)
             for (var pc = 0; pc < 12; pc++)
-                sum += v[a.Start + k][pc] * v[b.Start + k][pc];
+                sum += v[a.Start + k][pc] * v[b.Start + k][((pc + shift) % 12 + 12) % 12];
         return n == 0 ? 0 : sum / n;
     }
 
@@ -142,7 +147,7 @@ public static class StructureDetect
                 if (a.Letters[0] < 0 || b.Letters[0] < 0 || a.Shape == b.Shape)
                     continue;
                 var together = Pairs(tokens, a.Shape, b.Shape);
-                var bothOnce = counts[a.Shape] == 1 && counts[b.Shape] == 1;
+                var bothOnce = counts[a.Shape] == 1 && counts[b.Shape] == 1 && a.Letters.Count + b.Letters.Count <= 4; // up to 16 bars
                 var alwaysTogether = together == counts[a.Shape] && together == counts[b.Shape] && a.Letters.Count + b.Letters.Count <= 2;
                 if (!bothOnce && !alwaysTogether)
                     continue;
