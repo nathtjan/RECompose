@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.4.0
+
+### New
+
+- Smart analysis: for a song without a click or a key in its name, RECompose listens to the stems for the key, the tempo, the meter and the first downbeat, and suggests them in the SONG tab with Use buttons. It never replaces a value you typed or one from the file name, and the click always wins over a tempo from the audio.
+- Every part of smart analysis can be turned off: all of it in Settings › Analysis, each feature set to Off, Suggest or Apply, and per song with Off for this song or Key, Tempo and Loudness off. Clear detected values puts a song back as it was.
+- Key changes: the audio can hear a section in another key (a last chorus up a tone). The SECTIONS tab offers a key column for that song only, hidden until you ask for it, and NOW shows the section's own key.
+- Find from the audio: a song without a guide gets its sections from what repeats in it, named Intro, Verse, Chorus, Bridge and Outro, each marked for review.
+- Tempo maps: for a song whose tempo drifts or changes, bars follow the tempo as it changes, so bar numbers, the click, NOW and NEXT stay right through it.
+- Loudness matching measures each song and sets a level on the master strip so songs play at about the same loudness. Your fader stays where you put it.
+- Trim silence starts a song at the bar line before its first sound and stops it a second after its last.
+- Singer's range: enter the lead singer's lowest and highest note and RECompose suggests a key that fits the melody it heard.
+- Transition hints: the transition window suggests a segue, a crossfade or a pad between two songs from their keys and tempos.
+- Import hears a click or a guide in a file whose name says nothing, and says so in the review.
+- Songs with a suggestion waiting get a dot in the library.
+- Timecode out: LTC on an output channel and MTC to a MIDI port, so ProPresenter and lighting follow the song. Timecode can follow the recording or the time as heard, start at an offset per song or per service entry, and run continuously through a service. MIDI clock goes out too.
+- Transport: Play, Pause, Resume and Stop as their own actions for keys, MIDI and voice, and the pad can keep playing, fade out or stop on pause and on stop, set globally or per song and entry.
+- MIDI Machine Control from a desk or a DAW plays, stops, pauses and locates, and a program change picks a song or a variant.
+- Controller bindings can repeat a section several times, skip the next section, change song, and have their own timing and Service lock choice. Controller lights show transport and pending actions.
+- Render audio writes MP3 and AAC as well as WAV and FLAC, with sample rate and bitrate choices.
+- The update status says when an update is downloading, with its progress.
+
+### Fixed
+
+- Nothing runs out of a window at its smallest size: the SONG tab with a long folder path, the Controls rows in Settings, and long names in drop-downs and the Render audio window.
+- Layout of the Settings timecode and controls tabs.
+
 ## 0.3.0
 
 ### New
