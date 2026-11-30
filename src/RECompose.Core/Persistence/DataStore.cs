@@ -51,8 +51,18 @@ public sealed class DataStore(string root)
         return new DataStore(string.IsNullOrEmpty(overridden) ? Path.Combine(baseFolder, "RECompose") : overridden);
     }
 
+    /// <summary>The library's rows; when the index is missing or damaged, they are made again from the song files.</summary>
     public LibraryIndex LoadLibrary() =>
-        Read(Path.Combine(Root, "library.json"), RecomposeJsonContext.Default.LibraryIndex) ?? new LibraryIndex();
+        Read(Path.Combine(Root, "library.json"), RecomposeJsonContext.Default.LibraryIndex) is { Songs: not null } index
+            ? index
+            : new LibraryIndex { Songs = SongsOnDisk() };
+
+    private List<SongSummary> SongsOnDisk() => !Directory.Exists(SongsFolder)
+        ? []
+        : [.. Directory.EnumerateFiles(SongsFolder, "*.json")
+            .Select(path => Read(path, RecomposeJsonContext.Default.Song)?.Normalized())
+            .OfType<Song>()
+            .Select(SongSummary.From)];
 
     public void SaveLibrary(LibraryIndex library) =>
         Write(Path.Combine(Root, "library.json"), library, RecomposeJsonContext.Default.LibraryIndex);
@@ -166,6 +176,10 @@ public sealed class DataStore(string root)
         var pads = Read(Path.Combine(Root, "padsets.json"), RecomposeJsonContext.Default.PadLibrary) ?? new PadLibrary();
         return pads with { PadSets = (pads.PadSets ?? []).Where(p => p is not null).Select(p => p.Normalized()).ToList() };
     }
+
+    /// <summary>False when the pad library is missing, or a damaged one was set aside: its sets may still use files.</summary>
+    public bool PadLibraryComplete =>
+        File.Exists(Path.Combine(Root, "padsets.json")) && !Directory.EnumerateFiles(Root, "padsets.json.damaged-*").Any();
 
     public void SavePads(PadLibrary pads) => Write(Path.Combine(Root, "padsets.json"), pads, RecomposeJsonContext.Default.PadLibrary);
 

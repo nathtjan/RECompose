@@ -808,6 +808,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     {
         if (!force && _song?.Id == id && entry is null && _song.Entry is null)
             return;
+        if (_song is { } shown && (shown.Id != id || shown.Entry?.Id != entry?.Id))
+            FlushPendingMix();
         if (_store.LoadSong(id) is not { } model)
         {
             ShowToast("This song's file is missing from the library folder.");
@@ -842,6 +844,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     private void BindSong(Song model, LoadedSong? loaded, ServiceEntry? entry = null, string? serviceId = null)
     {
+        if (_song is not null && _song.Id != model.Id)
+            FlushPendingMix(); // moved while this one loaded, or before a segue brought it in
         _loadedServiceId = entry is null ? null : serviceId;
         var vm = new SongViewModel(model, loaded, Outputs, entry)
         {
@@ -1276,6 +1280,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     private void ScheduleSave()
     {
         var version = ++_saveVersion;
+        _mixPending = true;
         _ui.After(TimeSpan.FromMilliseconds(500), () => _ui.Post(() =>
         {
             if (version == _saveVersion)
@@ -1283,8 +1288,21 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         }));
     }
 
+    private bool _mixPending;
+
+    /// <summary>Saves a mix still waiting for its autosave, before the song gives up the strips.</summary>
+    private void FlushPendingMix()
+    {
+        if (!_mixPending || _song is not { } song)
+            return;
+        song.PlanChanged -= OnPlanChanged; // it is on its way out: its plan must not follow it into the engine's new song
+        Flush();
+        song.PlanChanged += OnPlanChanged;
+    }
+
     private void SaveMix()
     {
+        _mixPending = false;
         if (_song is null)
             return;
         // The preset in use takes the fader moves (DM-13): the entry's, or the song's default.
@@ -1418,20 +1436,18 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         };
         if (gridChanged && model.Sections.Count > 0)
             model = model with { Sections = SectionList.Resnap(model.Sections, model.Grid) };
-        _song.Model = model;
-        _store.SaveSong(model);
-        Sections.Refresh();
-
-        var library = _store.LoadLibrary();
-        library.Songs.RemoveAll(s => s.Id == model.Id);
-        library.Songs.Add(SongSummary.From(model));
-        _store.SaveLibrary(library);
-        if (_allSongs.FirstOrDefault(s => s.Id == model.Id) is { } item)
-            item.Summary = SongSummary.From(model);
-        RefreshLibrary();
-        UpdateReadouts();
         Banner = null;
-        ShowToast($"Saved {model.Title}");
+        if (model with { UpdatedAt = old.UpdatedAt } == old)
+        {
+            _song.ResetFields();
+            ShowToast($"Saved {model.Title}");
+            return;
+        }
+
+        Commit($"Saved {model.Title}", model, []);
+        _song.ResetFields();
+        RefreshLibrary();
+        ShowToast($"Saved {model.Title}", canUndo: true);
     }
 
     // ---- Settings (SET-10) ------------------------------------------------------------

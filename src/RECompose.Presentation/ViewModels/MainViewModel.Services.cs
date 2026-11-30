@@ -469,16 +469,21 @@ public sealed partial class MainViewModel
         var activeBefore = (_song?.ActiveVariantId, active.Set);
         var servicesBefore = servicesAfter.Select(s => _services.FirstOrDefault(x => x.Id == s.Id)).OfType<Service>().ToList();
 
-        void Apply(Song? song, IReadOnlyList<Service> services, (string?, bool) act)
+        void Apply(Func<Song, Song>? change, IReadOnlyList<Service> services, (string?, bool) act)
         {
-            if (song is not null)
-                UpdateSong(song.Id, _ => song, act);
+            if (change is not null)
+                UpdateSong(songAfter!.Id, change, act);
             foreach (var service in services)
                 ApplyService(service);
         }
 
-        Apply(songAfter, servicesAfter, active);
-        _undo.Push(new UndoableChange(description, () => Apply(songBefore, servicesBefore, activeBefore), () => Apply(songAfter, servicesAfter, active))
+        // Undo and redo touch only what this step changed: what was saved since, such as a re-analysed click, stays.
+        Func<Song, Song>? Step(Song? from, Song? to) => from is null || to is null ? null : current => SongChange.Apply(current, from, to);
+
+        Apply(songAfter is null ? null : _ => songAfter, servicesAfter, active);
+        _undo.Push(new UndoableChange(description,
+            () => Apply(Step(songAfter, songBefore), servicesBefore, activeBefore),
+            () => Apply(Step(songBefore, songAfter), servicesAfter, active))
         {
             MergeKey = mergeKey,
         });

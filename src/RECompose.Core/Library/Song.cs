@@ -26,6 +26,10 @@ public sealed record MixPreset
 
     public TrackMix For(string trackId) => Tracks.TryGetValue(trackId, out var mix) ? mix : new TrackMix();
 
+    /// <summary>The same preset with the same levels.</summary>
+    public bool SameLevels(MixPreset other) => Id == other.Id && MasterGainDb == other.MasterGainDb
+        && Tracks.Count == other.Tracks.Count && Tracks.All(t => other.Tracks.TryGetValue(t.Key, out var mix) && mix == t.Value);
+
     /// <summary>True when the track plays in the entry key: the preset's choice, else its role's default (DM-12, DM-13).</summary>
     public bool Transposes(Track track) => For(track.Id).Transposes ?? track.TransposesByDefault;
 }

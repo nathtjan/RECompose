@@ -254,6 +254,56 @@ public sealed class ServicesTests : IDisposable
     }
 
     [Fact]
+    public async Task Undo_takes_back_one_step_and_keeps_what_was_saved_since()
+    {
+        var vm = await SundayAsync();
+        await vm.LoadSongAsync("champion");
+        vm.SectionNotes = true;
+        vm.UpdateSong("champion", s => s with { Notes = "saved in the background" }); // not an undo step
+
+        // The SONG tab is a step of its own.
+        vm.Song!.TitleText = "Renamed";
+        vm.ApplySongEditsCommand.Execute(null);
+        vm.UndoCommand.Execute(null);
+        Assert.Equal(("Champion", "Champion", true), (vm.Song.Title, vm.Song.TitleText, vm.SectionNotes));
+        vm.RedoCommand.Execute(null);
+        Assert.Equal("Renamed", Store.LoadSong("champion")!.Title);
+
+        vm.UndoCommand.Execute(null);
+        vm.UndoCommand.Execute(null); // the section notes
+        var song = Store.LoadSong("champion")!;
+        Assert.Equal(("Champion", false, "saved in the background"), (song.Title, song.Automation.SectionNotes, song.Notes));
+    }
+
+    [Fact]
+    public async Task A_fader_moved_just_before_another_song_loads_is_saved()
+    {
+        var vm = await SundayAsync();
+        await vm.LoadSongAsync("champion");
+        vm.Song!.Tracks.Single(t => t.Id == "drums").GainDb = -12;
+        await vm.LoadSongAsync("goodness");
+        Assert.Equal(-12, Store.LoadSong("champion")!.DefaultMix.For("drums").GainDb);
+    }
+
+    [Fact]
+    public async Task Restoring_an_earlier_version_brings_back_its_faders_and_its_stems()
+    {
+        var vm = await SundayAsync();
+        await vm.LoadSongAsync("champion");
+        vm.Song!.Tracks.Single(t => t.Id == "drums").GainDb = -6;
+        vm.Flush(); // keeps the version before: three stems, faders at 0 dB
+        await vm.DeleteTrackAsync("keys");
+        _dialogs.Choice = 0;
+
+        await vm.RestoreSongVersionAsync();
+
+        Assert.Equal(["click", "drums", "keys"], vm.Song.Tracks.Select(t => t.Id).Order());
+        Assert.Equal(0, vm.Song.Tracks.Single(t => t.Id == "drums").GainDb);
+        vm.Flush();
+        Assert.Equal(0, Store.LoadSong("champion")!.DefaultMix.For("drums").GainDb);
+    }
+
+    [Fact]
     public async Task SL36_a_generated_count_in_starts_the_plan_with_click_bars()
     {
         var vm = await SundayAsync();

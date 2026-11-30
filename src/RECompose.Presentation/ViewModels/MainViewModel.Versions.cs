@@ -43,6 +43,12 @@ public sealed partial class MainViewModel
     {
         if (_song is not { } song)
             return;
+        if (IsPlaying)
+        {
+            ShowToast("Stop the song before restoring an earlier version.");
+            return;
+        }
+
         var versions = _store.ListVersions(song.Id)
             .Select(v => (Version: v, Song: _store.LoadSongVersion(v)))
             .Where(v => v.Song is not null)
@@ -62,6 +68,7 @@ public sealed partial class MainViewModel
             return;
 
         var restored = versions[index].Song! with { Id = song.Id };
+        _store.KeepVersionNow(song.Id, isSong: true);
         Commit($"Restore {song.Title} from {labels[index]}", restored, []);
         ShowToast($"Restored {song.Title} from {versions[index].Version.At.ToLocalTime().ToString("d MMM, HH:mm", CultureInfo.InvariantCulture)}.");
     }

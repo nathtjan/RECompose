@@ -197,7 +197,7 @@ public sealed partial class MainViewModel
         var root = Path.Combine(_store.MediaFolder, "pads");
         try
         {
-            if (!Directory.Exists(root))
+            if (!Directory.Exists(root) || !_store.PadLibraryComplete)
                 return;
             var used = _pads.PadSets.SelectMany(p => p.Samples.Values).Select(Path.GetFullPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
             foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).Where(f => !used.Contains(Path.GetFullPath(f))))

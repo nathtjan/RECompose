@@ -374,19 +374,27 @@ public sealed partial class MainViewModel
         if (_song?.Id == songId)
         {
             var gridChanged = before.Grid != after.Grid;
-            var mixBefore = _song.Mix.Id;
+            var mixBefore = _song.Mix;
             _song.SetModel(after, active.Id, active.Set);
-            if (_song.Mix.Id != mixBefore)
-                ApplyMixPreset(); // an undo or a deleted preset changed the preset in use
+            if (!_song.Mix.SameLevels(mixBefore))
+                ApplyMixPreset(); // an undo, a restored version or a deleted preset changed the levels in use
             else if (before.LoudnessOffsetDb != after.LoudnessOffsetDb)
                 SendTrack(_song.Master, "gain"); // loudness matching moved the master level
             RefreshMixPresets();
-            if (gridChanged || before.OriginalKey != after.OriginalKey)
+            if (gridChanged || (before.Title, before.OriginalKey, before.BeatUnit, before.SingerRange) != (after.Title, after.OriginalKey, after.BeatUnit, after.SingerRange))
                 _song.ResetFields();
             Sections.Refresh();
             RefreshCues();
             OnPropertyChanged(nameof(HasSections));
             UpdateReadouts();
+            if (!before.Tracks.SequenceEqual(after.Tracks))
+            {
+                // Other stems: the engine and the strips take them when the song loads again, which would stop the music.
+                if (IsPlaying)
+                    ShowToast("Stop the song and load it again to hear its stems as they are now.");
+                else
+                    _ = ReloadKeepingPositionAsync(_song);
+            }
         }
 
         if (_nextEntry?.SongId == songId)

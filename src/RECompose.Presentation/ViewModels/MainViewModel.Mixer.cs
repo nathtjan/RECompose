@@ -138,6 +138,7 @@ public sealed partial class MainViewModel
             .Select(s => s with { Entries = s.Entries.Select(e => e.SongId == song.Id && e.MixPresetId == current.Id ? e with { MixPresetId = defaultId } : e).ToList() })
             .ToList();
         _saveVersion++; // a pending autosave belongs to the deleted preset
+        _mixPending = false;
         Commit($"Deleted mix preset {current.Name}", song.Model with { MixPresets = presets, DefaultMixPresetId = defaultId, UpdatedAt = DateTimeOffset.UtcNow }, servicesAfter);
         ApplyMixPreset();
         RefreshMixPresets();
