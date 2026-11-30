@@ -399,6 +399,8 @@ public sealed partial class MainViewModel
 
         if (_nextEntry?.SongId == songId)
             _ = RefreshNextAsync(); // the preloaded next song changed
+        if (_service?.Entries.Any(e => e.SongId == songId) == true)
+            Setlist.Refresh(); // its rows show the title, key and length
     }
 
     /// <summary>

@@ -173,6 +173,39 @@ public sealed class LiveControlTests : IDisposable
     }
 
     [Fact]
+    public async Task An_engine_that_dies_while_it_restarts_is_started_once_more()
+    {
+        var (vm, _) = await StartAsync();
+        try
+        {
+            static void Kill(RECompose.Engine.EngineClient engine)
+            {
+                using var process = System.Diagnostics.Process.GetProcessById(engine.Session.ProcessId);
+                process.Kill();
+                process.WaitForExit(5000);
+            }
+
+            var connected = new List<RECompose.Engine.EngineClient>();
+            vm.EngineConnectedForTests = engine =>
+            {
+                connected.Add(engine);
+                if (connected.Count == 1)
+                    Kill(engine);
+                return Task.CompletedTask;
+            };
+            Kill(vm.EngineForTests!);
+
+            await Eventually(() => connected.Count == 2 && vm.EngineForTests is { } e && ReferenceEquals(e, connected[1]) && vm.Song?.Loaded is not null && !vm.HasBanner,
+                timeoutMs: 20000);
+            Assert.Equal("Live", vm.Song!.Title);
+        }
+        finally
+        {
+            await vm.DisposeAsync();
+        }
+    }
+
+    [Fact]
     public async Task To_start_while_playing_restarts_the_section_not_the_song()
     {
         var (vm, _) = await StartAsync();

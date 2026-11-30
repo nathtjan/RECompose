@@ -266,6 +266,15 @@ public sealed class WindowSmokeTests : IDisposable
             var apply = settings.FindControl<Button>("ApplyButton")!;
             Assert.True(apply.TranslatePoint(new Avalonia.Point(0, apply.Bounds.Height), settings)!.Value.Y <= settings.Bounds.Height);
 
+            // At its smallest the window still lists its tabs in one column.
+            var height = settings.Height;
+            settings.Height = settings.MinHeight;
+            Dispatcher.UIThread.RunJobs();
+            Assert.NotNull(settings.CaptureRenderedFrame());
+            Assert.Single(settings.GetVisualDescendants().OfType<TabItem>().Select(t => t.TranslatePoint(default, settings)!.Value.X).Distinct());
+            settings.Height = height;
+            Dispatcher.UIThread.RunJobs();
+
             // Every tab renders without binding errors.
             var model = (SettingsViewModel)settings.DataContext!;
             foreach (var tab in Enum.GetValues<SettingsTab>())

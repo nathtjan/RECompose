@@ -77,7 +77,7 @@ public partial class MainWindow : Window
         AddHandler(KeyUpEvent, (_, e) =>
         {
             // Releases matter for bindings with a long press (LIVE-54).
-            if (ViewModel is { } vm && ControlKeys.Name(e) is { } name && (vm.IsPerform || vm.Controls.IsPanicKey(name)))
+            if (ViewModel is { } vm && ControlKeys.Name(e) is { } name && (vm.IsPerform || vm.Controls.WorksInPrepare(name)))
                 vm.Controls.Key(name, false);
 
             // A button clicks on the release of Space even when the press was a shortcut.
@@ -866,7 +866,7 @@ public partial class MainWindow : Window
             }
 
             if (e.KeyModifiers.HasFlag(KeyModifiers.Control) && ControlKeys.Name(e) is { } chord
-                && (vm.IsPerform || vm.Controls.IsPanicKey(chord)) && vm.Controls.Key(chord, true))
+                && (vm.IsPerform || vm.Controls.WorksInPrepare(chord)) && vm.Controls.Key(chord, true))
             {
                 e.Handled = true;
                 return;
@@ -950,9 +950,18 @@ public partial class MainWindow : Window
         if (FocusManager?.GetFocusedElement() is ComboBox { IsDropDownOpen: true })
             return;
 
-        // Perform: the page-turner keys and whatever the MD bound (LIVE-50, LIVE-51).
-        if (vm.IsPerform && ControlKeys.Name(e) is { } bound && vm.Controls.Key(bound, true))
+        // Perform: the page-turner keys and whatever the MD bound. Prepare takes the live keys among them.
+        if (ControlKeys.Name(e) is { } bound && (vm.IsPerform || vm.Controls.WorksInPrepare(bound)) && vm.Controls.Key(bound, true))
         {
+            e.Handled = true;
+            return;
+        }
+
+        // 1–9 and 0 jump to a section of the song, with Shift to an item of the plan; a binding of the same key came first.
+        if (e.Key is >= Key.D0 and <= Key.D9 && e.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift)
+        {
+            var number = e.Key == Key.D0 ? 10 : e.Key - Key.D0;
+            _ = vm.JumpToNumberAsync(number, planItem: e.KeyModifiers == KeyModifiers.Shift);
             e.Handled = true;
             return;
         }
@@ -1046,23 +1055,26 @@ public partial class MainWindow : Window
             return;
         e.Handled = true;
 
-        foreach (var item in items)
+        foreach (var path in DroppedImports(items.Select(i => i.TryGetLocalPath()).OfType<string>()))
         {
-            if (item.TryGetLocalPath() is not { } path)
-                continue;
-            // A folder imports as one song; a file imports its folder.
-            var folder = Directory.Exists(path) ? path : Path.GetDirectoryName(path);
-            if (folder is not null)
+            try
             {
-                try
-                {
-                    await vm.ImportFolderAsync(folder);
-                }
-                catch (Exception ex)
-                {
-                    vm.Banner = ex.Message;
-                }
+                await (OpenFiles.IsService(path) && File.Exists(path) ? vm.ImportServiceAsync(path) : vm.ImportFolderAsync(path));
+            }
+            catch (Exception ex)
+            {
+                vm.Banner = ex.Message;
             }
         }
     }
+
+    /// <summary>
+    /// What a drop imports: a folder as one song, a file as its folder, each folder once however many of its files came;
+    /// a service file as itself.
+    /// </summary>
+    internal static List<string> DroppedImports(IEnumerable<string> paths) =>
+    [
+        .. paths.Select(p => Directory.Exists(p) || OpenFiles.IsService(p) ? p : Path.GetDirectoryName(p))
+            .OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase),
+    ];
 }

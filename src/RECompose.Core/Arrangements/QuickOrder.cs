@@ -97,7 +97,7 @@ public static partial class QuickOrder
             if (GeneratedItemRegex().Match(word) is { Success: true } gen)
             {
                 var isClick = gen.Groups["kind"].Value.Equals("click", StringComparison.OrdinalIgnoreCase);
-                var bars = gen.Groups["n"].Success ? int.Parse(gen.Groups["n"].Value, CultureInfo.InvariantCulture) : (isClick ? 4 : 8);
+                var bars = gen.Groups["n"].Success ? Number(gen.Groups["n"].Value) : (isClick ? 4 : 8);
                 var entry = (isClick ? ArrangementEntry.ClickBars(bars) : ArrangementEntry.PadBars(bars)).Clamped();
                 entries.Add(entry);
                 tokens.Add(new QuickToken(word, raw.Start, raw.Length, TokenStatus.Ok, $"{(isClick ? "Click" : "Pad")} {entry.LengthBars}"));
@@ -108,7 +108,7 @@ public static partial class QuickOrder
             {
                 if (entries.Count > 0 && entries[^1].Kind == EntryKind.Section)
                 {
-                    entries[^1] = ApplySuffix(entries[^1], word);
+                    entries[^1] = ApplySuffix(entries[^1], word).Clamped();
                     tokens.Add(new QuickToken(word, raw.Start, raw.Length, TokenStatus.Ok, word));
                 }
                 else
@@ -127,7 +127,7 @@ public static partial class QuickOrder
                 continue;
             }
 
-            int? number = match.Groups["num"].Success ? int.Parse(match.Groups["num"].Value, CultureInfo.InvariantCulture) : null;
+            int? number = match.Groups["num"].Success ? Number(match.Groups["num"].Value) : null;
             var chosen = Resolve(ordered, known.Type, number, previous);
             if (chosen is null)
             {
@@ -162,7 +162,7 @@ public static partial class QuickOrder
             return null;
         }
 
-        int? number = match.Groups["num"].Success ? int.Parse(match.Groups["num"].Value, CultureInfo.InvariantCulture) : null;
+        int? number = match.Groups["num"].Success ? Number(match.Groups["num"].Value) : null;
         var chosen = Resolve(sections.OrderBy(s => s.StartSec).ToList(), known.Type, number, previous);
         problem = chosen is null ? $"No {SectionTypes.DisplayName(known.Type)}{(number is { } n ? $" {n.ToString(CultureInfo.InvariantCulture)}" : string.Empty)} in this song" : null;
         return chosen;
@@ -199,6 +199,9 @@ public static partial class QuickOrder
         return second.All(char.IsLetter) && Names.ContainsKey((first + second).Replace("-", string.Empty));
     }
 
+    private static int Number(string digits) =>
+        int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : int.MaxValue;
+
     private static ArrangementEntry ApplySuffix(ArrangementEntry entry, string suffix)
     {
         foreach (Match part in SuffixPartRegex().Matches(suffix))
@@ -207,17 +210,17 @@ public static partial class QuickOrder
             if (value[0] == '(')
             {
                 var bars = value.Trim('(', ')').Split('-');
-                entry = entry with { Range = new BarRange { FromBar = int.Parse(bars[0], CultureInfo.InvariantCulture), ToBar = int.Parse(bars[1], CultureInfo.InvariantCulture) } };
+                entry = entry with { Range = new BarRange { FromBar = Number(bars[0]), ToBar = Number(bars[1]) } };
             }
             else if (value[0] is 'x' or 'X' or '×')
             {
                 entry = value.EndsWith('?')
                     ? entry with { Repeat = new RepeatSpec { UntilCued = true } }
-                    : entry with { Repeat = new RepeatSpec { Count = int.Parse(value[1..], CultureInfo.InvariantCulture) } };
+                    : entry with { Repeat = new RepeatSpec { Count = Number(value[1..]) } };
             }
             else
             {
-                var amount = int.Parse(value[1..], CultureInfo.InvariantCulture);
+                var amount = Number(value[1..]);
                 entry = entry with { Transpose = value[0] == '+' ? amount : -amount };
             }
         }
@@ -258,7 +261,7 @@ public static partial class QuickOrder
         var i = label.Length;
         while (i > 0 && char.IsDigit(label[i - 1]))
             i--;
-        return i < label.Length && i > 0 && label[i - 1] == ' ' ? int.Parse(label[i..], CultureInfo.InvariantCulture) : null;
+        return i < label.Length && i > 0 && label[i - 1] == ' ' ? Number(label[i..]) : null;
     }
 
     private static string? Suggest(string name)

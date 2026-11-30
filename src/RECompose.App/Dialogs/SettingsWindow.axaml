@@ -8,7 +8,7 @@
         x:Class="RECompose.App.Dialogs.SettingsWindow"
         x:DataType="vm:SettingsViewModel"
         Title="Settings"
-        Width="760" Height="720" MinWidth="680" MinHeight="420"
+        Width="760" Height="720" MinWidth="680" MinHeight="470"
         WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False">
   <DockPanel Margin="20">

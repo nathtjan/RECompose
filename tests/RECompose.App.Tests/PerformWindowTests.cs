@@ -139,6 +139,65 @@ public sealed class PerformWindowTests : IDisposable
         }, TestContext.Current.CancellationToken);
     }
 
+    [Fact]
+    public async Task The_live_keys_and_the_number_keys_work_in_Prepare_and_Perform()
+    {
+        await HeadlessApp.RunAsync(async () =>
+        {
+            var store = SaveLibrary();
+            var missing = Path.Combine(_root, "no-engine", EnginePaths.ExecutableFileName);
+            await using var vm = new MainViewModel(store, new EngineHostOptions(missing, Path.Combine(_root, "e.sock")), new EngineTools(missing),
+                new AvaloniaDispatcher(), new AcceptingDialogs(), new SpeechModel(store.Root, allowDownload: false));
+            var window = new MainWindow { DataContext = vm, Width = 1280, Height = 760 };
+            window.Show();
+            await vm.InitializeAsync();
+            await vm.LoadEntryAsync(vm.Setlist.Rows[0].Id);
+            vm.ApplySnapshotForTests(Snapshot(vm, 6)); // playing, in verse 1
+            Dispatcher.UIThread.RunJobs();
+
+            async Task<string?> PendingAfter(PhysicalKey key, RawInputModifiers modifiers = RawInputModifiers.None)
+            {
+                await Task.Delay(300); // a key twice within the debounce counts once
+                window.KeyPressQwerty(key, modifiers);
+                window.KeyReleaseQwerty(key, modifiers);
+                Dispatcher.UIThread.RunJobs();
+                var pending = vm.IsPending ? vm.NextLabel : null;
+                await vm.CancelLiveAsync();
+                Dispatcher.UIThread.RunJobs();
+                return pending;
+            }
+
+            foreach (var perform in new[] { false, true })
+            {
+                vm.IsPerform = perform;
+                Assert.NotNull(await PendingAfter(PhysicalKey.V));
+                Assert.NotNull(await PendingAfter(PhysicalKey.E));
+                Assert.Equal("ENDING", await PendingAfter(PhysicalKey.Digit5)); // the fifth section of the song
+                Assert.NotNull(await PendingAfter(PhysicalKey.Digit4, RawInputModifiers.Shift)); // the fourth item of the plan
+            }
+
+            // Esc cancels what is pending, in Prepare too.
+            vm.IsPerform = false;
+            await vm.LiveAsync(LiveActionKind.Vamp);
+            window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(vm.CanCancel);
+            window.Close();
+        }, TestContext.Current.CancellationToken);
+    }
+
+    // 14
+    [Fact]
+    public void A_drop_imports_each_folder_once_and_a_service_file_as_itself()
+    {
+        var stems = Path.Combine(_root, "Champion");
+        Directory.CreateDirectory(stems);
+        var service = Path.Combine(_root, "Sunday.recservice");
+
+        Assert.Equal([stems, service],
+            MainWindow.DroppedImports([Path.Combine(stems, "Click.wav"), Path.Combine(stems, "Keys.wav"), stems, service]));
+    }
+
     private static string Shot(TopLevel window, string name)
     {
         var folder = Path.Combine(AppContext.BaseDirectory, "screenshots");

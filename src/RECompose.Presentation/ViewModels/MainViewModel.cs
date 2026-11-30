@@ -481,6 +481,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         ClearNext(); // a new engine has nothing in its next slot
         engine.Disconnected += () => _ui.Post(() => _ = OnEngineLostAsync(engine.Session.Connection.CloseReason));
         _engine = engine;
+        if (EngineConnectedForTests is { } hook)
+            await hook(engine);
 
         var (loaded, device, snapshot) = await engine.GetStateAsync();
         if (snapshot.PadKey is null)
@@ -500,7 +502,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         {
             await RestoreSongAsync(session, loaded, snapshot, afterCrash);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!(afterCrash && ex is EngineDisconnectedException)) // the next engine gets the song
         {
             // A song that can't be opened must not take the app down with it: start empty.
             AppLog.Error("Library", ex);
@@ -583,14 +585,39 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         Banner = "The audio engine stopped. Restarting it.";
         try
         {
-            await Task.Delay(300);
-            await ConnectEngineAsync(afterCrash: true);
+            // A new engine can die while it is being set up. Its notice arrives while this runs, so this is what tries again.
+            for (var attempt = 1; attempt <= RestartAttempts && !_shuttingDown; attempt++)
+            {
+                _engine = null;
+                await Task.Delay(300);
+                try
+                {
+                    await ConnectEngineAsync(afterCrash: true);
+                }
+                catch (Exception ex) when (ex is EngineDisconnectedException or EngineErrorException or OperationCanceledException or IOException)
+                {
+                    AppLog.Error("Engine", ex);
+                }
+
+                if (_engine is { } engine && !engine.Session.Connection.Completion.IsCompleted)
+                    return;
+            }
+
+            _engine = null;
+            AudioOk = false;
+            AudioStatus = "Audio engine stopped";
+            Banner = "The audio engine keeps stopping. Quit RECompose and open it again.";
         }
         finally
         {
             _restarting = false;
         }
     }
+
+    private const int RestartAttempts = 3;
+
+    /// <summary>Runs once a new engine is connected, before it is set up; tests end it there.</summary>
+    internal Func<EngineClient, Task>? EngineConnectedForTests { get; set; }
 
     private async Task OpenDeviceAsync()
     {

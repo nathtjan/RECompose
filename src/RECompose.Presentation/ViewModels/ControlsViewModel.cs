@@ -507,9 +507,14 @@ public sealed class ControlsViewModel : ObservableObject
 
     // ---- Routing ----------------------------------------------------------------------------
 
-    /// <summary>The key is bound to PANIC, which works outside Perform too.</summary>
-    public bool IsPanicKey(string name) => _router.Bindings.Any(b => b.Action == ControlAction.Panic && b.Input.Kind == ControlKind.Key
-        && string.Equals(b.Input.Key, name, StringComparison.OrdinalIgnoreCase));
+    /// <summary>
+    /// The key is bound to something Prepare does too: PANIC and the live keys. The page-turner's arrows and M have their
+    /// own meaning there, and Esc is taken only while there is something to cancel.
+    /// </summary>
+    public bool WorksInPrepare(string name) => _router.Bindings.Any(b => b.Input.Kind == ControlKind.Key
+        && string.Equals(b.Input.Key, name, StringComparison.OrdinalIgnoreCase)
+        && (b.Action is ControlAction.Panic or ControlAction.Go or ControlAction.Vamp or ControlAction.RepeatOnce or ControlAction.End or ControlAction.LoopSection
+            || (b.Action == ControlAction.Cancel && _main.CanCancel)));
 
     /// <summary>A computer key went down or up. True when a binding took it.</summary>
     public bool Key(string name, bool down)

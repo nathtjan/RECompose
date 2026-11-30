@@ -304,6 +304,24 @@ public sealed class ServicesTests : IDisposable
     }
 
     [Fact]
+    public async Task The_service_list_follows_an_edit_of_a_song_in_it()
+    {
+        var vm = await SundayAsync();
+        await vm.LoadSongAsync("champion");
+        var length = vm.Setlist.Rows[0].LengthText;
+
+        vm.Song!.TitleText = "Renamed";
+        vm.Song.KeyText = "D";
+        vm.Song.BpmText = "90";
+        vm.ApplySongEditsCommand.Execute(null);
+
+        Assert.Equal(("Renamed", "D"), (vm.Setlist.Rows[0].Title, vm.Setlist.Rows[0].KeyText));
+        Assert.NotEqual(length, vm.Setlist.Rows[0].LengthText);
+        vm.UndoCommand.Execute(null);
+        Assert.Equal("Champion", vm.Setlist.Rows[0].Title);
+    }
+
+    [Fact]
     public async Task SL36_a_generated_count_in_starts_the_plan_with_click_bars()
     {
         var vm = await SundayAsync();

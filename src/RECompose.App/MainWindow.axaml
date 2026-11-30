@@ -1001,7 +1001,7 @@
               </Border>
 
               <!-- The table (SEC-51), always in time order -->
-              <Grid DockPanel.Dock="Top" ColumnDefinitions="28,44,*,150,100,72,64,Auto,40,84,40" Margin="8,0,8,4">
+              <Grid DockPanel.Dock="Top" ColumnDefinitions="28,44,*,150,100,84,52,Auto,40,84,40" Margin="8,0,8,4">
                 <TextBlock Grid.Column="2" Classes="label" Text="LABEL" />
                 <TextBlock Grid.Column="3" Classes="label" Text="TYPE" />
                 <TextBlock Grid.Column="4" Classes="label" Text="START (S)" />
@@ -1016,7 +1016,7 @@
               <ListBox x:Name="SectionRows" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" Background="Transparent">
                 <ListBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:SectionRowViewModel">
-                    <Grid Classes="row" Classes.flash="{Binding Flash}" ColumnDefinitions="28,44,*,150,100,72,64,Auto,40,84,40">
+                    <Grid Classes="row" Classes.flash="{Binding Flash}" ColumnDefinitions="28,44,*,150,100,84,52,Auto,40,84,40">
                       <c:Icon Grid.Column="0" Glyph="warning" IconSize="16" IsVisible="{Binding NeedsReview}" VerticalAlignment="Center"
                               TextElement.Foreground="{DynamicResource state-warning}" ToolTip.Tip="Needs review" />
                       <Border Grid.Column="1" Classes="badge" Background="{Binding ColorToken, Converter={x:Static c:TokenBrushConverter.Instance}}">

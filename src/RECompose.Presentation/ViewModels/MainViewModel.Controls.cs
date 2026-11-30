@@ -253,6 +253,22 @@ public sealed partial class MainViewModel
         await LiveAsync(LiveActionKind.JumpToItem, items[playing[1]].Id, source: source);
     }
 
+    /// <summary>A number key: the song's section in that place as written, or the plan's item in that place (counted from 1).</summary>
+    public async Task JumpToNumberAsync(int number, bool planItem)
+    {
+        if (_song is not { } song)
+            return;
+        if (!planItem)
+        {
+            if (number <= song.Sections.Count)
+                await LiveAsync(LiveActionKind.JumpToSection, sectionId: song.Sections[number - 1].Id, source: ActionSource.Keys);
+        }
+        else if (number <= Tiles.Count && Tiles[number - 1] is { IsCurrent: false, IsHold: false, IsTarget: false } tile)
+        {
+            await LiveAsync(LiveActionKind.JumpToItem, tile.Id, source: ActionSource.Keys);
+        }
+    }
+
     /// <summary>The next section of a type, as voice's "go to the chorus" does (LIVE-50).</summary>
     private async Task JumpToSectionTypeAsync(string? target, ActionSource source, JumpTiming? timing = null)
     {
