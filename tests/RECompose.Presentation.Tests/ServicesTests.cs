@@ -211,6 +211,49 @@ public sealed class ServicesTests : IDisposable
     }
 
     [Fact]
+    public async Task A_key_typed_in_Perform_changes_the_loaded_entry_not_the_selected_one()
+    {
+        var vm = await SundayAsync();
+        var (first, second) = (vm.Setlist.Rows[0].Id, vm.Setlist.Rows[1].Id);
+        await vm.LoadEntryAsync(first);
+        vm.SelectEntry(second);
+        vm.IsPerform = true;
+        vm.TypeKey("+2");
+        vm.TypeTempo("95");
+        vm.StepKey(1); // Ctrl+Up
+        var service = vm.CurrentService!;
+        Assert.Equal((3, 95), (service.Entry(first)!.KeyOffset, service.Entry(first)!.TempoPercent));
+        Assert.Equal((0, 100), (service.Entry(second)!.KeyOffset, service.Entry(second)!.TempoPercent));
+
+        // The header shows the loaded entry in Prepare too.
+        vm.IsPerform = false;
+        vm.TypeKey("0", vm.LoadedEntry!.Id);
+        Assert.Equal(0, vm.CurrentService!.Entry(first)!.KeyOffset);
+    }
+
+    [Theory]
+    [InlineData("NaN")]
+    [InlineData("Infinity")]
+    public async Task A_number_that_cannot_be_saved_is_refused_when_typed(string typed)
+    {
+        var vm = await SundayAsync();
+        await vm.LoadSongAsync("champion");
+        var song = vm.Song!.Model;
+
+        vm.Song.BpmText = typed;
+        vm.ApplySongEditsCommand.Execute(null);
+        vm.Song.BpmText = "72";
+        vm.Song.DownbeatText = typed;
+        vm.ApplySongEditsCommand.Execute(null);
+        var row = vm.Sections.Rows[1];
+        row.StartText = typed;
+        row.CommitStart();
+        vm.Flush();
+
+        Assert.Equal((song.Bpm, song.FirstDownbeatSec, song.Sections[1].StartSec), (vm.Song.Model.Bpm, vm.Song.Model.FirstDownbeatSec, vm.Song.Model.Sections[1].StartSec));
+    }
+
+    [Fact]
     public async Task SL36_a_generated_count_in_starts_the_plan_with_click_bars()
     {
         var vm = await SundayAsync();

@@ -77,7 +77,7 @@ public partial class MainWindow : Window
         AddHandler(KeyUpEvent, (_, e) =>
         {
             // Releases matter for bindings with a long press (LIVE-54).
-            if (ViewModel is { IsPerform: true } vm && ControlKeys.Name(e) is { } name)
+            if (ViewModel is { } vm && ControlKeys.Name(e) is { } name && (vm.IsPerform || vm.Controls.IsPanicKey(name)))
                 vm.Controls.Key(name, false);
 
             // A button clicks on the release of Space even when the press was a shortcut.
@@ -208,8 +208,8 @@ public partial class MainWindow : Window
         ReviewTypeButton.Click += (_, _) => ViewModel?.Sections.ReviewChangeType();
 
         // Double-click KEY or TEMPO to type it (PB-60).
-        InlineEdit(HeaderKey, HeaderKeyEdit, text => ViewModel?.TypeKey(text));
-        InlineEdit(HeaderTempo, HeaderTempoEdit, text => ViewModel?.TypeTempo(text));
+        InlineEdit(HeaderKey, HeaderKeyEdit, text => ViewModel?.TypeKey(text, ViewModel.LoadedEntry?.Id));
+        InlineEdit(HeaderTempo, HeaderTempoEdit, text => ViewModel?.TypeTempo(text, ViewModel.LoadedEntry?.Id));
         InlineEdit(EntryKey, EntryKeyEdit, text => ViewModel?.TypeKey(text));
         InlineEdit(EntryTempo, EntryTempoEdit, text => ViewModel?.TypeTempo(text));
 
@@ -857,6 +857,21 @@ public partial class MainWindow : Window
         // Shortcuts with Ctrl/⌘ work everywhere.
         if (ctrl)
         {
+            // PANIC is one press from anywhere; Perform's bindings may use Ctrl like any other key.
+            if (e.Key == Key.OemPeriod)
+            {
+                vm.PanicCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
+
+            if (e.KeyModifiers.HasFlag(KeyModifiers.Control) && ControlKeys.Name(e) is { } chord
+                && (vm.IsPerform || vm.Controls.IsPanicKey(chord)) && vm.Controls.Key(chord, true))
+            {
+                e.Handled = true;
+                return;
+            }
+
             switch (e.Key)
             {
                 case Key.I:
@@ -889,7 +904,7 @@ public partial class MainWindow : Window
                     Search.Focus();
                     e.Handled = true;
                     return;
-                case Key.D when vm.SelectedTab == MainViewModel.EntryTab && FocusManager?.GetFocusedElement() is not TextBox:
+                case Key.D when !vm.IsPerform && vm.SelectedTab == MainViewModel.EntryTab && FocusManager?.GetFocusedElement() is not TextBox:
                     vm.Entry.DuplicateCommand.Execute(null);
                     e.Handled = true;
                     return;
@@ -910,7 +925,7 @@ public partial class MainWindow : Window
             return;
 
         // The review flow takes Enter, ←, →, R, T, Delete, N and Esc (SEC-31).
-        if (vm.Sections.IsReviewing && !e.KeyModifiers.HasFlag(KeyModifiers.Alt))
+        if (!vm.IsPerform && vm.Sections.IsReviewing && !e.KeyModifiers.HasFlag(KeyModifiers.Alt))
         {
             Action? review = e.Key switch
             {
@@ -941,6 +956,12 @@ public partial class MainWindow : Window
             e.Handled = true;
             return;
         }
+
+        // Split, delete and reorder belong to Prepare; Service lock also keeps marks, cues and seeking from a stray key.
+        if (vm.IsPerform && (e.Key is Key.S or Key.Delete or Key.Back
+                || (e.Key is Key.Up or Key.Down && e.KeyModifiers.HasFlag(KeyModifiers.Alt))
+                || (vm.IsServiceLock && e.Key is Key.M or Key.C or Key.Left or Key.Right or Key.Home)))
+            return;
 
         switch (e.Key)
         {

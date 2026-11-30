@@ -157,7 +157,7 @@ public static class ServiceText
         var bpm = text.EndsWith("bpm", StringComparison.OrdinalIgnoreCase);
         if (bpm)
             text = text[..^3].Trim();
-        if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) || value <= 0)
+        if (!Format.TryNumber(text, out var value) || value <= 0)
             return null;
         return (int)Math.Round(bpm ? value / song.Bpm * 100 : value);
     }

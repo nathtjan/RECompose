@@ -444,6 +444,12 @@ public sealed partial class MainViewModel
     /// </summary>
     public string? MarkAtPlayhead()
     {
+        if (IsPerform && IsServiceLock)
+        {
+            ShowToast("Marking sections is for Rehearsal.");
+            return null;
+        }
+
         if (_song is null)
             return null;
         var model = _song.Model;

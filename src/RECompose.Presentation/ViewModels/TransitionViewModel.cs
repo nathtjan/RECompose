@@ -107,7 +107,7 @@ public sealed class TransitionViewModel : ObservableObject
         get => _value.ClickBpm is { } bpm ? Core.Timing.Format.Bpm(bpm) : string.Empty;
         set
         {
-            double? bpm = double.TryParse(value?.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var b) && b > 0 ? b : null;
+            double? bpm = Core.Timing.Format.TryNumber(value, out var b) && b > 0 ? b : null;
             Change(_value with { ClickBpm = bpm });
         }
     }

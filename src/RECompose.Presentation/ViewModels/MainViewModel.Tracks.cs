@@ -255,7 +255,7 @@ public sealed partial class MainViewModel
         if (await _dialogs.AskNameAsync($"Offset for {track.Name}", "Milliseconds, + later, − earlier", current, "Set") is not { } text)
             return;
 
-        if (!double.TryParse(text.Replace('−', '-').Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var ms) || Math.Abs(ms) > MaxTrackOffsetSec * 1000)
+        if (!Core.Timing.Format.TryNumber(text.Replace('−', '-'), out var ms) || Math.Abs(ms) > MaxTrackOffsetSec * 1000)
         {
             ShowToast($"Enter the offset in milliseconds, up to {MaxTrackOffsetSec:0} seconds either way, such as 40 or −25.");
             return;

@@ -504,7 +504,7 @@
             </StackPanel>
 
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="16,0">
-              <Button Command="{Binding ToStartCommand}" ToolTip.Tip="To the start" AutomationProperties.Name="To the start" Width="44">
+              <Button Command="{Binding ToStartCommand}" ToolTip.Tip="Restart the section, or go to the start when stopped" AutomationProperties.Name="To the start" Width="44">
                 <c:Icon Glyph="restart" IconSize="16" HorizontalAlignment="Center" />
               </Button>
               <Button Command="{Binding StopCommand}" ToolTip.Tip="Stop" AutomationProperties.Name="Stop" Width="44">

@@ -77,6 +77,12 @@ public sealed partial class MainViewModel
     {
         if (_song is not { } song)
             return;
+        if (IsPerform && IsServiceLock)
+        {
+            ShowToast("Adding cues is for Rehearsal.");
+            return;
+        }
+
         if (song.Plan.SourceAt(_planPosition) is not { } source)
         {
             ShowToast("Cues go where the song plays, not in click or pad bars.");

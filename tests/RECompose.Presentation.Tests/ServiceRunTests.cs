@@ -283,6 +283,32 @@ public sealed class ServiceRunTests : IDisposable
     }
 
     [Fact]
+    public async Task An_output_change_loads_the_next_song_again_with_its_new_routing()
+    {
+        Environment.SetEnvironmentVariable("RECOMPOSE_NO_DEVICE", "1"); // applying audio settings opens no real device
+        var vm = await StartAsync(TransitionType.Stop, autoAdvance: false);
+        try
+        {
+            var reloads = 0;
+            vm.NextLoadedForTests = () =>
+            {
+                reloads++;
+                return Task.CompletedTask;
+            };
+            var audio = new AudioSettingsViewModel([], null, vm.CurrentSettings.Audio with { MainChannel = vm.CurrentSettings.Audio.MainChannel + 2 });
+            await vm.ApplyAudioAsync(audio);
+
+            await Eventually(() => reloads == 1);
+            await vm.NextSettledForTestsAsync();
+            Assert.Equal("Goodness", vm.NextSongTitle);
+        }
+        finally
+        {
+            await FinishAsync(vm);
+        }
+    }
+
+    [Fact]
     public async Task PB23_PB24_previous_and_next_entries_load_from_the_header()
     {
         var vm = await StartAsync(TransitionType.Stop, autoAdvance: false);

@@ -1361,7 +1361,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         if (_song is null)
             return;
 
-        if (!double.TryParse(_song.BpmText.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var bpm) || bpm < 20 || bpm > 400)
+        if (!Core.Timing.Format.TryNumber(_song.BpmText, out var bpm) || bpm < 20 || bpm > 400)
         {
             Banner = "BPM must be a number between 20 and 400.";
             return;
@@ -1381,7 +1381,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             }
             key = k.ToString();
         }
-        if (!double.TryParse(_song.DownbeatText.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var downbeat) || downbeat < 0)
+        if (!Core.Timing.Format.TryNumber(_song.DownbeatText, out var downbeat) || downbeat < 0)
         {
             Banner = "The first downbeat is a time in seconds, such as 0.020.";
             return;
@@ -1483,7 +1483,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     }
 
     /// <summary>Applies the staged audio settings; nothing restarts when they did not change.</summary>
-    private async Task ApplyAudioAsync(AudioSettingsViewModel vm)
+    internal async Task ApplyAudioAsync(AudioSettingsViewModel vm)
     {
         if (vm.CacheBudgetGb != _settings.RenderBudgetGb)
         {
@@ -1517,6 +1517,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             await engine.SetTrackAsync(EngineTrack.ClickTrackId, output: a.Resolve("bus", TrackGroups.Click));
             await engine.SetTrackAsync(EngineTrack.SpeechTrackId, output: a.Resolve("bus", TrackGroups.Guide));
             await engine.SetPadAsync(output: a.ResolvePad());
+            _routeVersion++; // setTrack reaches the loaded song only: the next one loads again
+            _ = RefreshNextAsync();
             ShowToast("Outputs updated");
         }
     }

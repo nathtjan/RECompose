@@ -297,7 +297,7 @@ public sealed class PadSetEditViewModel : ObservableObject
             return Fail("Give the pad set a name.");
         if (Rows.All(r => r.IsMissing))
             return Fail("Choose a file for at least one key.");
-        if (!double.TryParse(GainText, NumberStyles.Float, CultureInfo.InvariantCulture, out var gain) || gain is < -20 or > 6)
+        if (!Core.Timing.Format.TryNumber(GainText, out var gain) || gain is < -20 or > 6)
             return Fail("The volume is a number of dB from −20 to +6.");
         if (!TryGetLoop(out var loop))
             return false;
@@ -340,7 +340,7 @@ public sealed class PadSetEditViewModel : ObservableObject
     }
 
     private static bool TryParseSeconds(string? text, out double seconds) =>
-        double.TryParse((text ?? string.Empty).Trim().TrimEnd('s').Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out seconds) && seconds >= 0;
+        Core.Timing.Format.TryNumber((text ?? string.Empty).Trim().TrimEnd('s'), out seconds) && seconds >= 0;
 
     private static string Seconds(double sec) => sec.ToString("0.##", CultureInfo.InvariantCulture);
 }

@@ -353,9 +353,9 @@
         <StackPanel Spacing="6">
           <TextBlock Classes="label" Text="TRANSPORT" />
           <StackPanel Orientation="Horizontal" Spacing="8">
-            <Button Classes="key" Command="{Binding ToStartCommand}" ToolTip.Tip="To the start" AutomationProperties.Name="To the start">
+            <c:HoldButton x:Name="ToStartKey" Classes="key" Command="{Binding ToStartCommand}" HoldRequired="{Binding IsServiceLock}" ToolTip.Tip="Restart the section, or go to the start when stopped" AutomationProperties.Name="To the start">
               <c:Icon Glyph="restart" IconSize="18" HorizontalAlignment="Center" />
-            </Button>
+            </c:HoldButton>
             <c:HoldButton x:Name="StopKey" Classes="key" Command="{Binding StopCommand}" HoldRequired="{Binding IsServiceLock}" ToolTip.Tip="Stop" AutomationProperties.Name="Stop">
               <c:Icon Glyph="stop" IconSize="18" HorizontalAlignment="Center" />
             </c:HoldButton>

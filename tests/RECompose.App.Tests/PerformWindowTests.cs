@@ -83,6 +83,62 @@ public sealed class PerformWindowTests : IDisposable
         new(TransportState.Playing, (long)(planSec * 48000), 0, 0, 48000, vm.Song!.Id, 48000L * 130, true, false, 0, 0, 0, true,
             new Dictionary<string, float>(), 0, 0, Holding: holding, HoldSec: holdSec);
 
+    [Fact]
+    public async Task Panic_works_from_the_keyboard_and_Service_lock_keeps_stray_keys_off_the_song()
+    {
+        await HeadlessApp.RunAsync(async () =>
+        {
+            var store = SaveLibrary();
+            var missing = Path.Combine(_root, "no-engine", EnginePaths.ExecutableFileName);
+            await using var vm = new MainViewModel(store, new EngineHostOptions(missing, Path.Combine(_root, "e.sock")), new EngineTools(missing),
+                new AvaloniaDispatcher(), new AcceptingDialogs(), new SpeechModel(store.Root, allowDownload: false));
+            var window = new MainWindow { DataContext = vm, Width = 1280, Height = 760 };
+            window.Show();
+            await vm.InitializeAsync();
+            await vm.LoadEntryAsync(vm.Setlist.Rows[0].Id);
+            Dispatcher.UIThread.RunJobs();
+
+            void Press(PhysicalKey key, RawInputModifiers modifiers = RawInputModifiers.None)
+            {
+                window.KeyPressQwerty(key, modifiers);
+                window.KeyReleaseQwerty(key, modifiers);
+                Dispatcher.UIThread.RunJobs();
+            }
+
+            foreach (var perform in new[] { false, true })
+            {
+                vm.IsPerform = perform;
+                foreach (var (key, modifiers) in new[] { (PhysicalKey.Space, RawInputModifiers.Control | RawInputModifiers.Shift), (PhysicalKey.Period, RawInputModifiers.Control) })
+                {
+                    vm.ShowToast("none");
+                    await Task.Delay(300); // a key twice within the debounce counts once
+                    Press(key, modifiers);
+                    Assert.Equal("Stopped.", vm.Toast);
+                }
+            }
+
+            // Perform, Service lock: mark, cue, split and delete change nothing.
+            vm.IsServiceLock = true;
+            vm.SelectedTab = MainViewModel.SectionsTab;
+            await vm.SeekPlanAsync(30);
+            vm.Sections.Selected = vm.Sections.Rows[^1];
+            var sections = vm.Song!.Model.Sections.Count;
+            foreach (var key in new[] { PhysicalKey.C, PhysicalKey.S, PhysicalKey.Delete, PhysicalKey.Backspace })
+                Press(key);
+            vm.MarkCommand.Execute(null); // the menu bar of macOS
+            vm.AddCueCommand.Execute(null);
+            Assert.Equal((sections, 0), (vm.Song.Model.Sections.Count, vm.Song.Model.Cues.Count));
+            Assert.True(window.FindControl<PerformView>("Perform")!.FindControl<HoldButton>("ToStartKey")!.HoldRequired);
+
+            // Rehearsal allows a cue; splitting stays in Prepare.
+            vm.IsServiceLock = false;
+            Press(PhysicalKey.S);
+            Press(PhysicalKey.C);
+            Assert.Equal((sections, 1), (vm.Song.Model.Sections.Count, vm.Song.Model.Cues.Count));
+            window.Close();
+        }, TestContext.Current.CancellationToken);
+    }
+
     private static string Shot(TopLevel window, string name)
     {
         var folder = Path.Combine(AppContext.BaseDirectory, "screenshots");

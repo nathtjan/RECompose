@@ -179,7 +179,7 @@ public sealed class ImportReviewViewModel : ObservableObject
 
         if (!string.IsNullOrWhiteSpace(BpmText))
         {
-            if (!double.TryParse(BpmText.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var b) || b < 20 || b > 400)
+            if (!Format.TryNumber(BpmText, out var b) || b < 20 || b > 400)
             {
                 Error = "BPM must be a number between 20 and 400.";
                 return false;

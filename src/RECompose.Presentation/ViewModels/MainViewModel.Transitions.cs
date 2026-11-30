@@ -18,6 +18,7 @@ public sealed partial class MainViewModel
     private LoadedSong? _nextLoaded;
     private DateTimeOffset _nextStamp;
     private int _nextVersion;
+    private int _routeVersion, _nextRoute; // the next song's tracks are routed as they were when it loaded
     private string _transition = "none";  // the engine's transition phase: none, armed, segue, waiting, handing
     private bool _awaitingNext;           // the current song ended and the next waits for Play (Carry over)
 
@@ -45,10 +46,19 @@ public sealed partial class MainViewModel
     /// <summary>⏭ (PB-24): loads the next entry, with a confirmation while playing (PB-12).</summary>
     private Task NextSongAsync() => NextServiceEntry is { } next ? LoadEntryAsync(next.Id) : Task.CompletedTask;
 
-    /// <summary>⏮ (PB-23): at the start of a stopped entry it selects the previous one; otherwise back to the plan start.</summary>
+    /// <summary>
+    /// ⏮: while playing, the section starts again. Stopped, it goes back to the plan start, and from there to the
+    /// previous entry.
+    /// </summary>
     private async Task ToStartAsync()
     {
-        if (!IsPlaying && _planPosition < 0.05 && PreviousServiceEntry is { } previous)
+        if (IsPlaying)
+        {
+            await RestartSectionAsync();
+            return;
+        }
+
+        if (_planPosition < 0.05 && PreviousServiceEntry is { } previous)
         {
             await LoadEntryAsync(previous.Id);
             return;
@@ -127,9 +137,10 @@ public sealed partial class MainViewModel
                     await engine.UnloadNextSongAsync();
                 }
             }
-            else if (!ReferenceEquals(_nextEntry, next) || _nextStamp != song.UpdatedAt || _nextLoaded is null)
+            else if (!ReferenceEquals(_nextEntry, next) || _nextStamp != song.UpdatedAt || _nextRoute != _routeVersion || _nextLoaded is null)
             {
                 var mix = song.MixPresets.FirstOrDefault(p => p.Id == next.MixPresetId) ?? song.DefaultMix;
+                var route = _routeVersion;
                 var loaded = await engine.LoadNextSongAsync(song.Id, BuildEngineTracks(song, mix), mix.MasterGainDb + (song.LoudnessOffsetDb ?? 0));
                 if (version != _nextVersion)
                     return; // a newer refresh took over while this one was loading
@@ -143,6 +154,7 @@ public sealed partial class MainViewModel
                 _nextSong = song;
                 _nextLoaded = loaded;
                 _nextStamp = song.UpdatedAt;
+                _nextRoute = route;
                 AppLog.Write("Transport", $"Next: {song.Title} ({ServiceText.KeyText(song, next.KeyOffset)})");
             }
 

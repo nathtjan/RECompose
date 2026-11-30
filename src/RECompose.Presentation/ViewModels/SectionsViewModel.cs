@@ -140,7 +140,7 @@ public sealed class SectionRowViewModel : ObservableObject
 
     public void CommitStart()
     {
-        if (double.TryParse(_startText.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds))
+        if (Format.TryNumber(_startText, out var seconds))
             _owner.SetStart(this, seconds);
         else
             StartText = Info.StartSec.ToString("0.000", CultureInfo.InvariantCulture);

@@ -251,7 +251,9 @@ public sealed partial class MainViewModel
         percent = Math.Clamp(percent, ServiceEntry.MinTempoPercent, ServiceEntry.MaxTempoPercent);
         if (percent == entry.TempoPercent)
             return;
-        UpdateServiceEntry(entryId, $"Tempo {entry.TempoPercent}% → {percent}%", e => e with { TempoPercent = percent }, $"tempo:{entryId}");
+        var description = $"Tempo {entry.TempoPercent}% → {percent}%";
+        UpdateServiceEntry(entryId, description, e => e with { TempoPercent = percent }, $"tempo:{entryId}");
+        ShowToast(description, canUndo: true); // a stray key shows what it did
     }
 
     public void SetKeyOffset(string entryId, int offset)
@@ -261,10 +263,10 @@ public sealed partial class MainViewModel
         StepKey(Math.Clamp(offset, -ServiceEntry.MaxKeyOffset, ServiceEntry.MaxKeyOffset) - entry.KeyOffset, entryId);
     }
 
-    /// <summary>A key typed into KEY (PB-60): the selected entry, or the loaded one.</summary>
-    public void TypeKey(string text)
+    /// <summary>A key typed into KEY: <paramref name="entryId"/>'s, else the entry <see cref="TargetEntry"/> picks.</summary>
+    public void TypeKey(string text, string? entryId = null)
     {
-        if (TargetEntry(null) is not { } entry || SongOf(entry.SongId) is not { } song)
+        if (TargetEntry(entryId) is not { } entry || SongOf(entry.SongId) is not { } song)
             return;
         if (ServiceText.ParseKeyOffset(song, text) is { } offset)
             SetKeyOffset(entry.Id, offset);
@@ -273,9 +275,9 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>A tempo typed into TEMPO (PB-60): a percent or a BPM.</summary>
-    public void TypeTempo(string text)
+    public void TypeTempo(string text, string? entryId = null)
     {
-        if (TargetEntry(null) is not { } entry || SongOf(entry.SongId) is not { } song)
+        if (TargetEntry(entryId) is not { } entry || SongOf(entry.SongId) is not { } song)
             return;
         if (ServiceText.ParseTempoPercent(song, text) is { } percent)
             SetTempo(entry.Id, percent);
@@ -362,8 +364,10 @@ public sealed partial class MainViewModel
     public void SetEntryMixPreset(string entryId, string presetId) =>
         UpdateServiceEntry(entryId, "Mix preset", e => e with { MixPresetId = presetId });
 
+    /// <summary>With no id: Perform acts on the loaded entry, Prepare on the selected one (else the loaded one).</summary>
     private ServiceEntry? TargetEntry(string? entryId) =>
-        entryId is not null ? _services.SelectMany(s => s.Entries).FirstOrDefault(e => e.Id == entryId) : SelectedEntry ?? LoadedEntry;
+        entryId is not null ? _services.SelectMany(s => s.Entries).FirstOrDefault(e => e.Id == entryId)
+        : IsPerform ? LoadedEntry : SelectedEntry ?? LoadedEntry;
 
     // ---- Arrangements edited from a service (ARR-12) ------------------------------------------------------
 

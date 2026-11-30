@@ -173,6 +173,35 @@ public sealed class LiveControlTests : IDisposable
     }
 
     [Fact]
+    public async Task To_start_while_playing_restarts_the_section_not_the_song()
+    {
+        var (vm, _) = await StartAsync();
+        try
+        {
+            await vm.SeekPlanAsync(10);
+            await vm.EngineForTests!.PlayAsync(TestContext.Current.CancellationToken);
+            await RenderAsync(vm, 1);
+            await Eventually(() => vm.IsPlaying);
+            Assert.True(vm.PlanPositionSec > 10.5);
+
+            vm.ToStartCommand.Execute(null);
+            // The swap reaches the engine in its own time; a late one seeks, which only a render moves.
+            for (var i = 0; i < 20 && vm.PositionSec >= 10; i++)
+            {
+                await Task.Delay(50, TestContext.Current.CancellationToken);
+                await RenderAsync(vm, 0.1);
+            }
+
+            Assert.InRange(vm.PositionSec, 8, 10); // the chorus again, from 8 s of the song
+            Assert.True(vm.IsPlaying);
+        }
+        finally
+        {
+            await vm.DisposeAsync();
+        }
+    }
+
+    [Fact]
     public async Task Timecode_follows_the_song_as_written_at_the_service_start_and_repeats_with_the_arrangement()
     {
         var (vm, _) = await StartAsync("V1 C1 C1 V2");

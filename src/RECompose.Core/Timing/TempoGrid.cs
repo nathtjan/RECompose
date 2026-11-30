@@ -136,6 +136,10 @@ public readonly record struct TempoGrid(double Bpm, int BeatsPerBar, double Firs
 /// <summary>Number formatting shared by the readouts and the UI.</summary>
 public static class Format
 {
+    /// <summary>A typed number, such as "72.5". "NaN" and "Infinity" are refused: they cannot be saved.</summary>
+    public static bool TryNumber(string? text, out double value) =>
+        double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value) && double.IsFinite(value);
+
     /// <summary>"72" when within 0.05 of an integer (SEC-1), else "72.5".</summary>
     public static string Bpm(double bpm) =>
         Math.Abs(bpm - Math.Round(bpm)) < 0.05

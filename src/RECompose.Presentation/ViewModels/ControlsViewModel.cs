@@ -507,6 +507,10 @@ public sealed class ControlsViewModel : ObservableObject
 
     // ---- Routing ----------------------------------------------------------------------------
 
+    /// <summary>The key is bound to PANIC, which works outside Perform too.</summary>
+    public bool IsPanicKey(string name) => _router.Bindings.Any(b => b.Action == ControlAction.Panic && b.Input.Kind == ControlKind.Key
+        && string.Equals(b.Input.Key, name, StringComparison.OrdinalIgnoreCase));
+
     /// <summary>A computer key went down or up. True when a binding took it.</summary>
     public bool Key(string name, bool down)
     {
