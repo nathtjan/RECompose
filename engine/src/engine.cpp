@@ -1055,8 +1055,7 @@ void Engine::checkMidiInputs()
 // Each new xrun is logged with where the song was (REL-24).
 void Engine::checkXruns()
 {
-    auto* device = devices_.getCurrentAudioDevice();
-    const int count = device != nullptr ? std::max (0, device->getXRunCount()) : 0;
+    const int count = devices_.getXRunCount();
     if (count > lastXruns_)
         push (Obj().set ("type", "xrun").set ("count", count).set ("frame", static_cast<juce::int64> (cur().toPlanFrames (cur().player.position()))));
     lastXruns_ = count;
@@ -1901,8 +1900,6 @@ juce::var Engine::snapshot()
         master[1] = s.song->masterPeak[1].exchange (0.0f);
     }
 
-    auto* device = devices_.getCurrentAudioDevice();
-
     juce::Array<juce::var> masterArray;
     masterArray.add (master[0]);
     masterArray.add (master[1]);
@@ -1922,7 +1919,7 @@ juce::var Engine::snapshot()
         .set ("holding", s.player.holding())
         .set ("holdSec", s.player.holdFrames() > 0 && s.song != nullptr ? static_cast<double> (s.player.holdFrames()) / s.song->sampleRate : 0.0)
         .set ("starved", static_cast<juce::int64> (s.player.starvedBlocks()))
-        .set ("xruns", device != nullptr ? device->getXRunCount() : 0)
+        .set ("xruns", devices_.getXRunCount()) // the device's own count (WASAPI counts only its input) plus callbacks that overran
         .set ("cpu", devices_.getCpuUsage())
         .set ("deviceOpen", callbackActive_.load())
         .set ("route", routeName (route_))

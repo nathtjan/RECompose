@@ -11,7 +11,8 @@ public sealed partial class MainViewModel
 {
     public const int LogTab = 3;
 
-    private long _xruns, _starved, _xrunBase, _starvedBase;
+    private long _xruns, _starved, _xrunBase, _starvedBase, _cpuPeakAt;
+    private double _cpuPeak;
     private string _statsCpu = "CPU –", _statsLatency = "Latency –";
     private LogEntry? _lastLog;
     private RelayCommand? _resetStats, _openLog;
@@ -19,7 +20,7 @@ public sealed partial class MainViewModel
     public string StatsCpu { get => _statsCpu; private set => Set(ref _statsCpu, value); }
     public string StatsLatency { get => _statsLatency; private set => Set(ref _statsLatency, value); }
 
-    /// <summary>Times the device asked for audio before it was ready, since the engine started or the last reset.</summary>
+    /// <summary>Dropouts the device reported plus audio blocks the engine took longer than their own length to make, since the engine started or the last reset.</summary>
     public long StatsXruns => _xruns - _xrunBase;
 
     /// <summary>Blocks played as silence because a stem was not read from disk in time, since the engine started or the last reset.</summary>
@@ -42,8 +43,16 @@ public sealed partial class MainViewModel
 
     internal void ApplyStats(EngineSnapshot s)
     {
-        StatsCpu = $"CPU {Math.Round(s.Cpu * 100).ToString("0", CultureInfo.InvariantCulture)} %";
-        StatsLatency = s.SampleRate > 0 ? $"Latency {Math.Round(s.Latency * 1000 / s.SampleRate).ToString("0", CultureInfo.InvariantCulture)} ms" : "Latency –";
+        // The engine's figure is a moment's load; hold the highest for a second so a spike shows instead of being sampled past.
+        var now = Environment.TickCount64;
+        if (s.Cpu >= _cpuPeak || now - _cpuPeakAt > 1000)
+            (_cpuPeak, _cpuPeakAt) = (s.Cpu, now);
+        StatsCpu = s.DeviceOpen ? $"CPU {Math.Round(_cpuPeak * 100).ToString("0", CultureInfo.InvariantCulture)} %" : "CPU –";
+
+        // The device's own latency, in its own frames: the snapshot's is in plan frames, scaled by the tempo.
+        StatsLatency = s.DeviceOpen && _device is { SampleRate: > 0 } d
+            ? $"Latency {Math.Round(d.OutputLatency * 1000 / d.SampleRate).ToString("0", CultureInfo.InvariantCulture)} ms"
+            : "Latency –";
 
         // A new device or engine counts from zero again; so does the reset point.
         if (s.Xruns < _xruns) _xrunBase = 0;

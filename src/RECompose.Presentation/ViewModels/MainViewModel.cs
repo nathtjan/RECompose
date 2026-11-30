@@ -632,7 +632,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         Banner = $"No audio device could be opened ({message}). Choose one in Settings › Audio.";
     }
 
-    private void ShowDevice(DeviceInfo? device)
+    internal void ShowDevice(DeviceInfo? device)
     {
         var previous = _device;
         _device = device;

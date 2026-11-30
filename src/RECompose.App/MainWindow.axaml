@@ -1334,10 +1334,10 @@
     <Border Grid.Row="3" Classes="statusbar" Height="26" IsVisible="{Binding IsPrepare}">
       <DockPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
-          <TextBlock Classes="meta" Text="{Binding StatsCpu}" VerticalAlignment="Center" ToolTip.Tip="How much of each audio block the engine's processing takes." />
+          <TextBlock Classes="meta" Text="{Binding StatsCpu}" VerticalAlignment="Center" ToolTip.Tip="How much of each audio block's time the engine takes to make it, the highest in the last second." />
           <TextBlock Classes="meta" Text="{Binding StatsLatency}" VerticalAlignment="Center" ToolTip.Tip="Output latency: from the engine to the speakers." />
           <TextBlock Classes="meta" Classes.warn="{Binding XrunsWarn}" Text="{Binding StatsXruns, StringFormat='Xruns {0}'}" VerticalAlignment="Center"
-                     ToolTip.Tip="Times the audio device asked for sound before it was ready, heard as a click. A bigger buffer in Settings › Audio helps." />
+                     ToolTip.Tip="Times the sound broke up, heard as a click: the device ran dry, or the engine took longer than a block to make it. A bigger buffer in Settings › Audio helps." />
           <TextBlock Classes="meta" Classes.warn="{Binding DiskWarn}" Text="{Binding StatsDisk, StringFormat='Disk {0}'}" VerticalAlignment="Center"
                      ToolTip.Tip="Blocks played as silence because a stem was not read from disk in time. A faster drive, or finished renders instead of live key and tempo changes, helps." />
           <Button Classes="ghost" Content="Reset" Command="{Binding ResetStatsCommand}" VerticalAlignment="Center"

@@ -793,6 +793,8 @@ public sealed class MainViewModelTests : IDisposable
             new(TransportState.Playing, 0, 0, Latency: 480, SampleRate: 48000, null, 0, true, false, starved, xruns, Cpu: 0.123, true,
                 new Dictionary<string, float>(), 0, 0);
 
+        Assert.Equal("Latency –", vm.StatsLatency);
+        vm.ShowDevice(new DeviceInfo("Windows Audio", "Interface", 48000, 256, ["1", "2"], [48000], [256], OutputLatency: 480, []));
         vm.ApplyStats(Snapshot(3, 0));
         Assert.Equal(("CPU 12 %", "Latency 10 ms", 3L, 0L, true, false), (vm.StatsCpu, vm.StatsLatency, vm.StatsXruns, vm.StatsDisk, vm.XrunsWarn, vm.DiskWarn));
 
