@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0
+
+### Added
+
+- Playing from a stop can start the pad in the song's key.
+
 ## 0.4.1
 
 ### Changed
