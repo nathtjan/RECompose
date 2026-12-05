@@ -1292,7 +1292,7 @@
                       <StackPanel Spacing="6" IsVisible="{Binding IsAvailable}" Margin="0,0,0,12">
                         <TextBlock Classes="label" Text="{Binding Title}" />
                         <TextBlock Classes="meta" Text="{Binding Explanation}" />
-                        <Grid ColumnDefinitions="180,260" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="6">
+                        <Grid ColumnDefinitions="180,260" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="6">
                           <TextBlock Grid.Row="0" Classes="label" Text="STARTS AT" VerticalAlignment="Center" />
                           <StackPanel Grid.Row="0" Grid.Column="1" Spacing="2">
                             <TextBox Text="{Binding Offset}" PlaceholderText="Follows the service" AutomationProperties.Name="Timecode start" />
@@ -1307,6 +1307,8 @@
                           <ComboBox Grid.Row="3" Grid.Column="1" ItemsSource="{x:Static vm:OverridesEditor.PadChoices}" SelectedItem="{Binding PadOnPause}" HorizontalAlignment="Stretch" AutomationProperties.Name="Pad when paused" />
                           <TextBlock Grid.Row="4" Classes="label" Text="WHEN STOPPED, THE PAD" VerticalAlignment="Center" />
                           <ComboBox Grid.Row="4" Grid.Column="1" ItemsSource="{x:Static vm:OverridesEditor.PadChoices}" SelectedItem="{Binding PadOnStop}" HorizontalAlignment="Stretch" AutomationProperties.Name="Pad when stopped" />
+                          <TextBlock Grid.Row="5" Classes="label" Text="WHEN PLAY STARTS, THE PAD" VerticalAlignment="Center" />
+                          <ComboBox Grid.Row="5" Grid.Column="1" ItemsSource="{x:Static vm:OverridesEditor.PadOnPlayChoices}" SelectedItem="{Binding PadOnPlay}" HorizontalAlignment="Stretch" AutomationProperties.Name="Pad when play starts" />
                         </Grid>
                       </StackPanel>
                     </DataTemplate>

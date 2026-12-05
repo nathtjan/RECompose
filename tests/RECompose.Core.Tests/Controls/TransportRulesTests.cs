@@ -76,6 +76,17 @@ public class TransportRulesTests
     }
 
     [Fact]
+    public void Play_from_a_stop_starts_the_pad_with_the_fade_in_only_when_set()
+    {
+        Assert.Equal(PadStep.None, TransportRules.Pad(TransportCommand.Play, TransportPhase.Stopped, Defaults));
+        var starts = Defaults with { PadStartsOnPlay = true, PadFadeInSec = 5 };
+        Assert.Equal(new PadStep(PadOnTransport.Keep, 5, FadeIn: true), TransportRules.Pad(TransportCommand.Play, TransportPhase.Stopped, starts));
+        Assert.Equal(PadStep.None, TransportRules.Pad(TransportCommand.Resume, TransportPhase.Paused, starts)); // a pause left the pad as it was
+        Assert.True(TransportRules.Resolve(Defaults, new TransportOverrides { PadStartsOnPlay = true }, null).PadStartsOnPlay);
+        Assert.False(TransportRules.Resolve(starts, null, new TransportOverrides { PadStartsOnPlay = false }).PadStartsOnPlay);
+    }
+
+    [Fact]
     public void A_service_entry_beats_the_song_beats_the_global_setting()
     {
         var global = Defaults with { PadOnPause = PadOnTransport.FadeOut };

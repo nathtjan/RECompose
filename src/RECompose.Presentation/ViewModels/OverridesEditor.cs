@@ -40,6 +40,9 @@ public sealed class OverridesEditor : ObservableObject
     public static IReadOnlyList<Choice<PadOnTransport?>> PadChoices { get; } =
         [new("Settings", null), new("Keeps playing", PadOnTransport.Keep), new("Fades out", PadOnTransport.FadeOut), new("Stops", PadOnTransport.Stop)];
 
+    public static IReadOnlyList<Choice<bool?>> PadOnPlayChoices { get; } =
+        [new("Settings", null), new("Stays as it is", false), new("Starts in the song's key", true)];
+
     private TimecodeOverrides Timecode => _read()?.Timecode ?? new TimecodeOverrides();
     private TransportOverrides Transport => _read()?.Transport ?? new TransportOverrides();
 
@@ -55,7 +58,7 @@ public sealed class OverridesEditor : ObservableObject
     internal void Refresh()
     {
         _offsetEdit = null;
-        foreach (var name in new[] { nameof(IsAvailable), nameof(Offset), nameof(OffsetError), nameof(Follows), nameof(Rate), nameof(PadOnPause), nameof(PadOnStop) })
+        foreach (var name in new[] { nameof(IsAvailable), nameof(Offset), nameof(OffsetError), nameof(Follows), nameof(Rate), nameof(PadOnPause), nameof(PadOnStop), nameof(PadOnPlay) })
             OnPropertyChanged(name);
     }
 
@@ -101,5 +104,11 @@ public sealed class OverridesEditor : ObservableObject
     {
         get => PadChoices.First(c => c.Value == Transport.PadOnStop);
         set => Change(null, t => t with { PadOnStop = value.Value }, nameof(PadOnStop));
+    }
+
+    public Choice<bool?> PadOnPlay
+    {
+        get => PadOnPlayChoices.First(c => c.Value == Transport.PadStartsOnPlay);
+        set => Change(null, t => t with { PadStartsOnPlay = value.Value }, nameof(PadOnPlay));
     }
 }

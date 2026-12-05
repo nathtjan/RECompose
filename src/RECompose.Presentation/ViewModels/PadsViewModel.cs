@@ -217,6 +217,8 @@ public sealed class PadsViewModel : ObservableObject
         OnPropertyChanged(nameof(PlayStopLabel));
     }
 
+    internal int? SongKey => _songKey;
+
     /// <summary>The loaded entry's key changed: mark it, and a sounding pad follows it when Follow song is on (SL-44).</summary>
     internal void ShowSongKey(int? pitchClass)
     {

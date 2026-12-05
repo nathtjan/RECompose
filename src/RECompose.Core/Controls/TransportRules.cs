@@ -40,6 +40,9 @@ public sealed record TransportSettings
     public PadOnTransport PadOnPause { get; init; } = PadOnTransport.Keep;
     public PadOnTransport PadOnStop { get; init; } = PadOnTransport.FadeOut;
 
+    /// <summary>Play from a stop starts the pad in the song's key, with the pad fade-in, when no pad sounds.</summary>
+    public bool PadStartsOnPlay { get; init; }
+
     /// <summary>0.5–10 s.</summary>
     public double PadFadeOutSec { get; init; } = 3;
 
@@ -57,6 +60,7 @@ public sealed record TransportOverrides
 {
     public PadOnTransport? PadOnPause { get; init; }
     public PadOnTransport? PadOnStop { get; init; }
+    public bool? PadStartsOnPlay { get; init; }
 }
 
 /// <summary>What the pad does for a command: nothing, or a fade (0 s = at once) to silence, or a fade back in.</summary>
@@ -75,6 +79,7 @@ public static class TransportRules
     {
         PadOnPause = entry?.PadOnPause ?? song?.PadOnPause ?? global.PadOnPause,
         PadOnStop = entry?.PadOnStop ?? song?.PadOnStop ?? global.PadOnStop,
+        PadStartsOnPlay = entry?.PadStartsOnPlay ?? song?.PadStartsOnPlay ?? global.PadStartsOnPlay,
     };
 
     /// <summary>False when the command changes nothing in this phase: the caller does nothing at all.</summary>
@@ -110,7 +115,11 @@ public static class TransportRules
             case TransportCommand.Stop:
                 return Cut(s.PadOnStop, s.PadFadeOutSec);
             default: // Play, Resume
-                return padWasCut ? new PadStep(PadOnTransport.Keep, s.PadFadeInOnResume ? Clamp(s.PadFadeInSec) : 0, FadeIn: true) : PadStep.None;
+                if (padWasCut)
+                    return new PadStep(PadOnTransport.Keep, s.PadFadeInOnResume ? Clamp(s.PadFadeInSec) : 0, FadeIn: true);
+                return command == TransportCommand.Play && phase == TransportPhase.Stopped && s.PadStartsOnPlay
+                    ? new PadStep(PadOnTransport.Keep, Clamp(s.PadFadeInSec), FadeIn: true)
+                    : PadStep.None;
         }
     }
 

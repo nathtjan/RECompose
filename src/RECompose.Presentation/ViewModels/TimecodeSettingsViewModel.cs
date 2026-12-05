@@ -51,6 +51,8 @@ public sealed class TimecodeSettingsViewModel : ObservableObject
     public static IReadOnlyList<Choice<PadOnTransport>> PadActions { get; } =
         Choices(("Keeps playing", PadOnTransport.Keep), ("Fades out", PadOnTransport.FadeOut), ("Stops", PadOnTransport.Stop));
 
+    public static IReadOnlyList<Choice<bool>> PadOnPlayChoices { get; } = Choices(("Stays as it is", false), ("Starts in the song's key", true));
+
     public static IReadOnlyList<Choice<bool>> PadComesBack { get; } = Choices(("Fades back in", true), ("Starts at full level", false));
 
     public static IReadOnlyList<Choice<double>> FadeSeconds { get; } =
@@ -69,6 +71,12 @@ public sealed class TimecodeSettingsViewModel : ObservableObject
     {
         get => Pick(PadActions, Transport.PadOnStop);
         set => ChangeTransport(t => t with { PadOnStop = value.Value }, nameof(PadOnStop));
+    }
+
+    public Choice<bool> PadOnPlay
+    {
+        get => Pick(PadOnPlayChoices, Transport.PadStartsOnPlay);
+        set => ChangeTransport(t => t with { PadStartsOnPlay = value.Value }, nameof(PadOnPlay));
     }
 
     public Choice<double> PadFadeOut

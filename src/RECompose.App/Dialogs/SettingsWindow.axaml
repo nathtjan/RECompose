@@ -162,21 +162,24 @@
                         Content="Carry on as written instead of returning to the arrangement" />
             </Grid>
             <StackPanel DataContext="{Binding Extras}" x:DataType="vm:TimecodeSettingsViewModel" Spacing="10" Margin="0,12,0,0">
-              <TextBlock Classes="title" Text="Pause and stop" />
-              <Grid ColumnDefinitions="180,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
+              <TextBlock Classes="title" Text="Play, pause and stop" />
+              <Grid ColumnDefinitions="180,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
               <TextBlock Grid.Row="0" Classes="label" Text="WHEN PAUSED, THE PAD" VerticalAlignment="Center" />
               <ComboBox Grid.Row="0" x:Name="PadOnPauseSelect" Grid.Column="1" ItemsSource="{Binding PadActions}" SelectedItem="{Binding PadOnPause}" HorizontalAlignment="Stretch" AutomationProperties.Name="When Paused, The Pad"
                         ToolTip.Tip="Applies to the screen, keys, MIDI and voice alike. A song or a service entry can set its own" />
               <TextBlock Grid.Row="1" Classes="label" Text="WHEN STOPPED, THE PAD" VerticalAlignment="Center" />
               <ComboBox Grid.Row="1" x:Name="PadOnStopSelect" Grid.Column="1" ItemsSource="{Binding PadActions}" SelectedItem="{Binding PadOnStop}" HorizontalAlignment="Stretch" AutomationProperties.Name="When Stopped, The Pad" />
-              <TextBlock Grid.Row="2" Classes="label" Text="PAD FADE OUT" VerticalAlignment="Center" />
-              <ComboBox Grid.Row="2" x:Name="PadFadeOutSelect" Grid.Column="1" ItemsSource="{Binding FadeSeconds}" SelectedItem="{Binding PadFadeOut}" HorizontalAlignment="Stretch" AutomationProperties.Name="Pad Fade Out" />
-              <TextBlock Grid.Row="3" Classes="label" Text="ON RESUME, THE PAD" VerticalAlignment="Center" />
-              <ComboBox Grid.Row="3" x:Name="PadOnResumeSelect" Grid.Column="1" ItemsSource="{Binding PadComesBack}" SelectedItem="{Binding PadOnResume}" HorizontalAlignment="Stretch" AutomationProperties.Name="On Resume, The Pad" />
-              <TextBlock Grid.Row="4" Classes="label" Text="PAD FADE IN" VerticalAlignment="Center" />
-              <ComboBox Grid.Row="4" x:Name="PadFadeInSelect" Grid.Column="1" ItemsSource="{Binding FadeSeconds}" SelectedItem="{Binding PadFadeIn}" HorizontalAlignment="Stretch" AutomationProperties.Name="Pad Fade In" />
-              <TextBlock Grid.Row="5" Classes="label" Text="STOP RETURNS TO" VerticalAlignment="Center" />
-              <ComboBox Grid.Row="5" x:Name="StopTargetSelect" Grid.Column="1" ItemsSource="{Binding StopTargets}" SelectedItem="{Binding StopTarget}" HorizontalAlignment="Stretch" AutomationProperties.Name="Stop Returns To"
+              <TextBlock Grid.Row="2" Classes="label" Text="WHEN PLAY STARTS, THE PAD" VerticalAlignment="Center" />
+              <ComboBox Grid.Row="2" x:Name="PadOnPlaySelect" Grid.Column="1" ItemsSource="{Binding PadOnPlayChoices}" SelectedItem="{Binding PadOnPlay}" HorizontalAlignment="Stretch" AutomationProperties.Name="When Play Starts, The Pad"
+                        ToolTip.Tip="Play from a stop starts the pad in the song's key with the pad fade-in, unless a pad already sounds" />
+              <TextBlock Grid.Row="3" Classes="label" Text="PAD FADE OUT" VerticalAlignment="Center" />
+              <ComboBox Grid.Row="3" x:Name="PadFadeOutSelect" Grid.Column="1" ItemsSource="{Binding FadeSeconds}" SelectedItem="{Binding PadFadeOut}" HorizontalAlignment="Stretch" AutomationProperties.Name="Pad Fade Out" />
+              <TextBlock Grid.Row="4" Classes="label" Text="ON RESUME, THE PAD" VerticalAlignment="Center" />
+              <ComboBox Grid.Row="4" x:Name="PadOnResumeSelect" Grid.Column="1" ItemsSource="{Binding PadComesBack}" SelectedItem="{Binding PadOnResume}" HorizontalAlignment="Stretch" AutomationProperties.Name="On Resume, The Pad" />
+              <TextBlock Grid.Row="5" Classes="label" Text="PAD FADE IN" VerticalAlignment="Center" />
+              <ComboBox Grid.Row="5" x:Name="PadFadeInSelect" Grid.Column="1" ItemsSource="{Binding FadeSeconds}" SelectedItem="{Binding PadFadeIn}" HorizontalAlignment="Stretch" AutomationProperties.Name="Pad Fade In" />
+              <TextBlock Grid.Row="6" Classes="label" Text="STOP RETURNS TO" VerticalAlignment="Center" />
+              <ComboBox Grid.Row="6" x:Name="StopTargetSelect" Grid.Column="1" ItemsSource="{Binding StopTargets}" SelectedItem="{Binding StopTarget}" HorizontalAlignment="Stretch" AutomationProperties.Name="Stop Returns To"
                         ToolTip.Tip="A stop that stays where it is is a pause: Play goes on from there" />
             </Grid>
             </StackPanel>

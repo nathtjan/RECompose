@@ -37,10 +37,12 @@ public sealed partial class MainViewModel
         var normal = (_settings.Pads ?? new PadSettings()).FadeSec;
         if (step.FadeIn)
         {
-            if (_padResumeKey is { } key)
+            // A cut pad comes back in its key; Play from a stop starts one in the song's key when none sounds.
+            var key = _padResumeKey ?? (Pads.PlayingKey is null && CurrentPadSet is not null ? Pads.SongKey : null);
+            if (key is not null)
             {
                 await SendToEngineAsync(e => e.SetPadAsync(fadeSec: Math.Max(0.02, step.FadeSec))); // a fade is fixed when its command arrives
-                await Pads.PlayAsync(key);
+                await Pads.PlayAsync(key.Value);
                 await SendToEngineAsync(e => e.SetPadAsync(fadeSec: normal));
             }
 

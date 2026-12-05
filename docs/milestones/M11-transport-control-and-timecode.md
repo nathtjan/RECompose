@@ -24,7 +24,7 @@
 
 ## Settings
 
-**Settings › Audio, Pause and Stop:** when paused, the pad (Keeps playing · Fades out · Stops; default Keeps playing); when stopped, the pad (default Fades out); pad fade-out 0.5–10 s (3 s); on resume, the pad (Fades back in · Starts at full level; Fades back in); pad fade-in 0.5–10 s (2 s); Stop returns to (Start of song · Start of section · Stays where it is; Start of song).
+**Settings › Audio, Pause and Stop:** when paused, the pad (Keeps playing · Fades out · Stops; default Keeps playing); when stopped, the pad (default Fades out); when Play starts from a stop, the pad (Stays as it is · Starts in the song's key, with the pad fade-in when no pad sounds; Stays as it is); pad fade-out 0.5–10 s (3 s); on resume, the pad (Fades back in · Starts at full level; Fades back in); pad fade-in 0.5–10 s (2 s); Stop returns to (Start of song · Start of section · Stays where it is; Start of song).
 
 **Settings › Controls, per binding:** takes effect (End of section · Next bar · Next beat · Immediately · Global default); press (Tap · Long press; Long press for Stop and Panic); repeat count for Repeat ×N (1–16, default 2); allowed in Service lock (off for Stop, To start and Panic).
 

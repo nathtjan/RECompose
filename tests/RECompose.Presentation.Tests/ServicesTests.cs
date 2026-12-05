@@ -1077,5 +1077,16 @@ public sealed class PadImportTests : IDisposable
         await vm.ApplyPadAsync(TransportCommand.Stop, TransportPhase.Paused);
         await vm.ApplyPadAsync(TransportCommand.Play, TransportPhase.Stopped);
         Assert.Null(vm.Pads.PlayingKey);
+
+        // Set to start with Play, a stop's Play starts the pad in the song's key, and leaves a sounding pad alone.
+        vm.UpdateSettings(s => s with { Transport = new TransportSettings { PadStartsOnPlay = true } });
+        await vm.ApplyPadAsync(TransportCommand.Play, TransportPhase.Stopped);
+        Assert.Null(vm.Pads.PlayingKey); // no song key, nothing to start
+        vm.Pads.ShowSongKey(7);
+        await vm.ApplyPadAsync(TransportCommand.Play, TransportPhase.Stopped);
+        Assert.Equal(7, vm.Pads.PlayingKey);
+        await vm.Pads.PressAsync(2);
+        await vm.ApplyPadAsync(TransportCommand.Play, TransportPhase.Stopped);
+        Assert.Equal(2, vm.Pads.PlayingKey);
     }
 }
